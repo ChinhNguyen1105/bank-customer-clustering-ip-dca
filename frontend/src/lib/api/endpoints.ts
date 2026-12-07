@@ -9,6 +9,9 @@ export const ENDPOINTS = {
     PREPROCESSING_CONFIGS: (id: string) =>
       `/datasets/${id}/preprocessing-configs`,
     PREPROCESSING_RUNS: (id: string) => `/datasets/${id}/preprocessing-runs`,
+    PRIVACY_VALIDATE: (id: string) =>
+      `/datasets/${id}/privacy/validate-features`,
+    PRIVACY_ANONYMIZE: (id: string) => `/datasets/${id}/privacy/anonymize`,
   },
   PREPROCESSING: {
     CONFIG_DETAIL: (id: string) => `/preprocessing-configs/${id}`,
@@ -30,11 +33,14 @@ export const ENDPOINTS = {
       `/experiments/${id}/cluster-profiles/${clusterLabel}/interpret`,
     CLUSTER_RECOMMEND: (id: string, clusterLabel: number) =>
       `/experiments/${id}/cluster-profiles/${clusterLabel}/recommend`,
-    CLUSTER_EXPORT: (id: string) => `/experiments/${id}/cluster-profiles/export`,
+    CLUSTER_EXPORT: (id: string) =>
+      `/experiments/${id}/cluster-profiles/export`,
     VIS_CLUSTERS: (id: string) => `/experiments/${id}/visualizations/clusters`,
     VIS_PCA: (id: string) => `/experiments/${id}/visualizations/pca`,
-    VIS_DISTRIBUTION: (id: string) => `/experiments/${id}/visualizations/distribution`,
-    VIS_LABEL_COMPARISON: (id: string) => `/experiments/${id}/visualizations/label-comparison`,
+    VIS_DISTRIBUTION: (id: string) =>
+      `/experiments/${id}/visualizations/distribution`,
+    VIS_LABEL_COMPARISON: (id: string) =>
+      `/experiments/${id}/visualizations/label-comparison`,
     CLUSTER_CENTERS: (id: string) => `/experiments/${id}/cluster-centers`,
     BASE: "/experiments",
     DETAIL: (id: string) => `/experiments/${id}`,
@@ -83,5 +89,10 @@ export const ENDPOINTS = {
     BASE: "/artifacts",
     DETAIL: (id: string) => `/artifacts/${id}`,
     DOWNLOAD: (id: string) => `/artifacts/${id}/download`,
+  },
+  PRIVACY: {
+    RETENTION_POLICY: "/privacy/retention-policy",
+    RETENTION_POLICY_APPLY: "/privacy/retention-policy/apply",
+    AUDITS: "/privacy/audits",
   },
 } as const;

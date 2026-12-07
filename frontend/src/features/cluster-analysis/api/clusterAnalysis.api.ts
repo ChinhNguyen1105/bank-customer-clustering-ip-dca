@@ -1,6 +1,6 @@
 import { http } from "@/lib/api/axios";
 import { ENDPOINTS } from "@/lib/api/endpoints";
-import { TaskStatus } from "@/types/common.types";
+
 import {
   ClusterInterpretationResponse,
   ClusterProfileDetail,

@@ -137,10 +137,10 @@ export function ClusterAnalysisPage() {
     const rawFeatures = Array.isArray(datasetFeaturesData)
       ? datasetFeaturesData
       : (
-          datasetFeaturesData as
-            | { features?: Array<Record<string, unknown>> }
-            | undefined
-        )?.features ?? [];
+        datasetFeaturesData as
+        | { features?: Array<Record<string, unknown>> }
+        | undefined
+      )?.features ?? [];
 
     return rawFeatures
       .filter((f) => {
@@ -163,8 +163,8 @@ export function ClusterAnalysisPage() {
       Array.isArray(sizesVizData?.clusters)
         ? sizesVizData.clusters
         : Array.isArray(sizesVizData)
-        ? sizesVizData
-        : []
+          ? sizesVizData
+          : []
     ) as Array<Record<string, unknown>>;
 
     if (rawClusters.length > 0) {
@@ -196,8 +196,8 @@ export function ClusterAnalysisPage() {
       resolvedFeatureNames.length === centers[0].length
         ? resolvedFeatureNames
         : centers[0].map(
-            (_, idx) => resolvedFeatureNames[idx] ?? `Feature_${idx + 1}`
-          );
+          (_, idx) => resolvedFeatureNames[idx] ?? `Feature_${idx + 1}`
+        );
 
     let totalSamples = 0;
     resolvedClusterCounts.forEach((val) => {
@@ -226,8 +226,8 @@ export function ClusterAnalysisPage() {
         sizeInfo?.percentage !== undefined
           ? sizeInfo.percentage
           : totalSamples > 0
-          ? (cnt / totalSamples) * 100
-          : 0;
+            ? (cnt / totalSamples) * 100
+            : 0;
 
       const mappedFeatures = fNames.map((fname, fIdx) => {
         const val = Number(vec[fIdx] ?? 0);
@@ -320,24 +320,24 @@ export function ClusterAnalysisPage() {
         const val = Number(f.mean ?? 0);
         const globalMean =
           f.statistics?.global_mean !== undefined &&
-          f.statistics?.global_mean !== null
+            f.statistics?.global_mean !== null
             ? Number(f.statistics.global_mean)
             : (() => {
-                const allVals = effectiveProfiles.map((p) => {
-                  const list = p.features ?? p.feature_statistics ?? [];
-                  return Number(
-                    list.find((pf) => pf.feature_name === f.feature_name)
-                      ?.mean ?? 0
-                  );
-                });
-                return (
-                  allVals.reduce((a, b) => a + b, 0) /
-                  Math.max(1, allVals.length)
+              const allVals = effectiveProfiles.map((p) => {
+                const list = p.features ?? p.feature_statistics ?? [];
+                return Number(
+                  list.find((pf) => pf.feature_name === f.feature_name)
+                    ?.mean ?? 0
                 );
-              })();
+              });
+              return (
+                allVals.reduce((a, b) => a + b, 0) /
+                Math.max(1, allVals.length)
+              );
+            })();
         const globalStd =
           f.statistics?.global_std !== undefined &&
-          f.statistics?.global_std !== null
+            f.statistics?.global_std !== null
             ? Number(f.statistics.global_std)
             : 0;
 
@@ -345,8 +345,8 @@ export function ClusterAnalysisPage() {
           globalStd > 1e-6
             ? (val - globalMean) / globalStd
             : Math.abs(globalMean) > 1e-6
-            ? (val - globalMean) / Math.abs(globalMean)
-            : val - globalMean;
+              ? (val - globalMean) / Math.abs(globalMean)
+              : val - globalMean;
 
         return {
           feature_name: f.feature_name,
@@ -368,15 +368,13 @@ export function ClusterAnalysisPage() {
     const leadHigh = rankedTraits.find((t) => t.zScore > 0.25);
     const leadLow = rankedTraits.find((t) => t.zScore < -0.25);
 
-    const summary = `Cluster ${clusterLabel} accounts for ${target.sample_count.toLocaleString()} customers (${target.percentage.toFixed(2)}% of total portfolio). ${
-      leadHigh
+    const summary = `Cluster ${clusterLabel} accounts for ${target.sample_count.toLocaleString()} customers (${target.percentage.toFixed(2)}% of total portfolio). ${leadHigh
         ? `This segment shows significantly higher ${leadHigh.feature_name} (${formatNumber(leadHigh.val, 3)} vs. global mean ${formatNumber(leadHigh.avgAll, 3)})`
         : "This segment demonstrates balanced engagement across core features"
-    }${
-      leadLow
+      }${leadLow
         ? `, combined with lower ${leadLow.feature_name} (${formatNumber(leadLow.val, 3)}).`
         : "."
-    }`;
+      }`;
 
     return {
       cluster_label: clusterLabel,
@@ -687,11 +685,10 @@ export function ClusterAnalysisPage() {
                       key={st}
                       type="button"
                       onClick={() => toggleStat(st)}
-                      className={`rounded-lg border px-2.5 py-1 font-mono text-xs transition-colors ${
-                        active
+                      className={`rounded-lg border px-2.5 py-1 font-mono text-xs transition-colors ${active
                           ? "border-brand-navy bg-brand-navy text-white"
                           : "border-brand-mist bg-white text-brand-navy hover:bg-brand-canvas"
-                      }`}
+                        }`}
                     >
                       {st}
                     </button>
@@ -756,11 +753,10 @@ export function ClusterAnalysisPage() {
                       key={prof.cluster_label}
                       type="button"
                       onClick={() => setSelectedCluster(prof.cluster_label)}
-                      className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors ${
-                        isSelected
+                      className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors ${isSelected
                           ? "border-brand-navy bg-brand-canvas font-semibold text-brand-navy shadow-sm"
                           : "border-brand-mist/60 bg-white text-brand-navy/80 hover:bg-brand-canvas/40"
-                      }`}
+                        }`}
                     >
                       <div>
                         <p className="font-bold text-brand-navy">
@@ -940,7 +936,7 @@ export function ClusterAnalysisPage() {
                     </div>
 
                     {activeInterpretation.supporting_statistics &&
-                    activeInterpretation.supporting_statistics.length > 0 ? (
+                      activeInterpretation.supporting_statistics.length > 0 ? (
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         {activeInterpretation.supporting_statistics.map(
                           (st, idx) => {
@@ -949,8 +945,8 @@ export function ClusterAnalysisPage() {
                             const badgeStyle = isHigher
                               ? "bg-emerald-100 text-emerald-800"
                               : isLower
-                              ? "bg-rose-100 text-rose-800"
-                              : "bg-slate-100 text-slate-700";
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-slate-100 text-slate-700";
 
                             return (
                               <div
@@ -1075,11 +1071,10 @@ export function ClusterAnalysisPage() {
                             key={sc}
                             type="button"
                             onClick={() => toggleScope(sc)}
-                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                              active
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${active
                                 ? "border-brand-navy bg-brand-navy text-white"
                                 : "border-brand-mist bg-white text-brand-navy hover:bg-brand-canvas"
-                            }`}
+                              }`}
                           >
                             {sc}
                           </button>
@@ -1126,18 +1121,18 @@ export function ClusterAnalysisPage() {
                               </p>
                               {rec.evidence?.difference_in_standard_deviations !==
                                 undefined && (
-                                <span className="rounded-full bg-brand-navy/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-brand-navy">
-                                  z ={" "}
-                                  {rec.evidence.difference_in_standard_deviations > 0
-                                    ? "+"
-                                    : ""}
-                                  {formatNumber(
-                                    rec.evidence.difference_in_standard_deviations,
-                                    2
-                                  )}
-                                  σ
-                                </span>
-                              )}
+                                  <span className="rounded-full bg-brand-navy/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-brand-navy">
+                                    z ={" "}
+                                    {rec.evidence.difference_in_standard_deviations > 0
+                                      ? "+"
+                                      : ""}
+                                    {formatNumber(
+                                      rec.evidence.difference_in_standard_deviations,
+                                      2
+                                    )}
+                                    σ
+                                  </span>
+                                )}
                             </div>
 
                             {rec.evidence?.statement && (

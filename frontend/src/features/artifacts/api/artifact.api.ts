@@ -10,9 +10,7 @@ export const artifactApi = {
     http.get<WorkspaceArtifact>(ENDPOINTS.ARTIFACTS.DETAIL(String(artifactId))),
 
   delete: (artifactId: string | number) =>
-    http.delete<{ artifact_id: string | number; deleted?: boolean }>(
-      ENDPOINTS.ARTIFACTS.DETAIL(String(artifactId))
-    ),
+    http.delete(ENDPOINTS.ARTIFACTS.DETAIL(String(artifactId))),
 
   getDownloadUrl: (artifactId: string | number) => {
     const base =

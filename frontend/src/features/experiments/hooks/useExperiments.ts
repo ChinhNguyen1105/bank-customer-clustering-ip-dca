@@ -89,7 +89,8 @@ export function useExperimentInitializations(experimentId: string | null, enable
 
 export function useExperimentLogs(
   experimentId: string | null,
-  params?: { level?: string; page?: number; page_size?: number }
+  params?: { level?: string; page?: number; page_size?: number },
+  enabled = true
 ) {
   return useQuery({
     queryKey: queryKeys.experiments.logs(
@@ -97,7 +98,7 @@ export function useExperimentLogs(
       params as Record<string, unknown>
     ),
     queryFn: () => experimentApi.getLogs(experimentId!, params),
-    enabled: Boolean(experimentId),
+    enabled: Boolean(experimentId) && enabled,
   });
 }
 
