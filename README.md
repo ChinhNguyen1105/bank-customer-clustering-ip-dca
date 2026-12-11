@@ -1,14 +1,14 @@
 # IP-DCA – Hệ thống phân cụm khách hàng ngân hàng
 
-Ứng dụng web hỗ trợ **phân cụm và phân khúc khách hàng ngân hàng** bằng thuật toán **IP-DCA** (Improved Proximal Difference-of-Convex Algorithm), có so sánh với K-Means. Người dùng đi qua toàn bộ quy trình khai phá dữ liệu trên một giao diện duy nhất: tải dữ liệu, tiền xử lý, chạy thực nghiệm, đánh giá, trực quan hóa và phân tích cụm.
+Ứng dụng web hỗ trợ **phân cụm và phân khúc khách hàng ngân hàng** bằng thuật toán **IP-DCA** (Improved Proximal Difference-of-Convex Algorithm), có đối sánh trực tiếp với **K-Means** và **Fuzzy C-Means (FCM)**. Người dùng đi qua toàn bộ quy trình khai phá dữ liệu trên một giao diện duy nhất: tải dữ liệu, xếp hạng đặc trưng bằng PCA & tiền xử lý, chạy thực nghiệm, đánh giá, trực quan hóa và phân tích cụm.
 
 ## Tính năng chính
 
 | Nhóm | Chức năng |
 |---|---|
-| Data Pipeline | **Datasets** (tải CSV, xem trước, kiểm tra dữ liệu), **Preprocessing** (cấu hình và chạy tiền xử lý) |
-| IP-DCA Modeling | **Experiments** (chạy IP-DCA), **Elbow Search** (chọn số cụm k), **Algorithm Docs** (tài liệu thuật toán) |
-| Evaluation & Analytics | **Evaluation** (chỉ số đánh giá), **Visualization** (PCA, phân phối), **Comparison** (IP-DCA vs K-Means), **Sensitivity** (độ nhạy tham số) |
+| Data Pipeline | **Datasets** (tải CSV, xem trước, kiểm tra dữ liệu), **Preprocessing** (xếp hạng đặc trưng theo PCA 95%, cấu hình và chạy tiền xử lý) |
+| IP-DCA Modeling | **Experiments** (chạy IP-DCA với K-Means++ / VNS), **Elbow Search** (chọn số cụm k), **Algorithm Docs** (tài liệu toán học cho IP-DCA, K-Means, FCM) |
+| Evaluation & Analytics | **Evaluation** (Soft/Hard MSSC, Silhouette, Davies-Bouldin, ARI), **Visualization** (PCA, phân phối), **Comparison** (IP-DCA vs K-Means vs FCM), **Sensitivity** (độ nhạy tham số & khởi tạo) |
 | Insights & Governance | **Cluster Analysis** (hồ sơ và diễn giải cụm), **Artifacts** (quản lý kết quả), **Data Privacy** (ẩn danh hóa dữ liệu) |
 
 ## Công nghệ

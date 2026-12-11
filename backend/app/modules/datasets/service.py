@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.algorithms.benchmark_data import _as_float, _is_identifier_column
 from app.core.exceptions import (
     BusinessRuleError,
     ResourceConflictError,
@@ -400,16 +401,29 @@ class DatasetService:
                                 for value in values
                             )
 
+                            is_target_col = column_name == effective_target
+                            is_numeric_col = bool(non_missing_values) and all(
+                                _as_float(val) is not None
+                                for val in non_missing_values
+                            )
+                            detected_type = (
+                                "numeric"
+                                if is_numeric_col
+                                else "categorical"
+                            )
+                            is_id_col = (
+                                not is_target_col
+                                and _is_identifier_column(column_name)
+                            )
+
                             column_metadata.append(
                                 {
                                     "column_name": column_name,
-                                    "original_data_type": None,
-                                    "detected_data_type": None,
-                                    "is_identifier": False,
-                                    "is_target": (
-                                        column_name == effective_target
-                                    ),
-                                    "is_selected": True,
+                                    "original_data_type": detected_type,
+                                    "detected_data_type": detected_type,
+                                    "is_identifier": is_id_col,
+                                    "is_target": is_target_col,
+                                    "is_selected": not (is_id_col or is_target_col),
                                     "missing_count": missing_count,
                                     "unique_count": len(
                                         set(non_missing_values)

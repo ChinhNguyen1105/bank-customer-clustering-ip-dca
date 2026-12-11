@@ -6,6 +6,7 @@ export interface ExperimentParameters {
   tol: number;
   max_iter: number;
   n_init: number;
+  vns_init?: boolean;
 }
 
 export interface CreateExperimentPayload {
@@ -14,6 +15,7 @@ export interface CreateExperimentPayload {
   preprocessing_run_id?: string | null;
   algorithm_code: "IP_DCA" | string;
   n_clusters: number;
+  random_state?: number;
   parameters?: ExperimentParameters;
   configuration?: Record<string, unknown>;
   runtime_seconds?: number | null;
@@ -110,7 +112,10 @@ export interface ExperimentLog {
 }
 
 export interface ExperimentExportResponse {
-  artifact_id: string;
-  file_name: string;
-  download_url: string;
+  export_id?: string;
+  status?: string;
+  supported_formats?: string[];
+  artifact_id?: string;
+  file_name?: string;
+  download_url?: string;
 }

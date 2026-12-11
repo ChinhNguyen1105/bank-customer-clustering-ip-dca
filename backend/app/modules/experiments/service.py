@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 import csv, json, time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +19,9 @@ from app.modules.experiments.schemas import ExperimentCreate
 from app.modules.artifacts.models import Artifact
 from app.modules.artifacts.service import OWNER_COLUMNS, OWNER_MODELS
 from app.storage.local_storage import LocalStorage
-from app.algorithms.ip_dca.dca import ip_dca
+from app.algorithms.benchmark_data import sample_indices_preserving_clusters
+from app.algorithms.compare import METRIC_SAMPLE_LIMIT, score_clustering
+from app.algorithms.model.dca import ip_dca
 
 ACTIVE = (Experiment.STATUS_PENDING, Experiment.STATUS_QUEUED, Experiment.STATUS_RUNNING, Experiment.STATUS_CANCELLING)
 
@@ -436,14 +438,22 @@ class ExperimentService:
         output_size = min(sample_size, total)
 
         if output_size < total:
-            rng = np.random.default_rng(random_state)
-            selected_indices = np.sort(
-                rng.choice(
-                    total,
-                    size=output_size,
-                    replace=False,
-                )
+            preserved = sample_indices_preserving_clusters(
+                labels,
+                output_size,
+                random_state,
             )
+            if preserved is not None:
+                selected_indices = np.sort(preserved)
+            else:
+                rng = np.random.default_rng(random_state)
+                selected_indices = np.sort(
+                    rng.choice(
+                        total,
+                        size=output_size,
+                        replace=False,
+                    )
+                )
         else:
             selected_indices = np.arange(total)
 
@@ -534,8 +544,14 @@ class ExperimentService:
                 allow_pickle=False,
             )
 
-            if loaded.ndim == 2 and loaded.shape[0] == len(labels):
-                memberships = loaded
+            if loaded.ndim == 2:
+                # ip_dca returns memberships U with shape (c, n); also tolerate (n, c).
+                if loaded.shape[1] == len(labels) and loaded.shape[0] != len(labels):
+                    memberships = loaded.T
+                elif loaded.shape[0] == len(labels) and loaded.shape[1] != len(labels):
+                    memberships = loaded
+                elif loaded.shape[1] == len(labels):
+                    memberships = loaded.T
 
         indices = np.arange(len(labels))
 
@@ -586,7 +602,30 @@ class ExperimentService:
         exp=self.get(experiment_id)
         if exp.status != Experiment.STATUS_COMPLETED or exp.result is None: raise ResourceConflictError("Experiment result is not available.",error_code="RESULT_NOT_FOUND")
         r=exp.result
-        return {"experiment_id":self.public_id(exp.id),"actual_cluster_count":r.actual_cluster_count,"iterations":r.iterations,"mssc":r.mssc,"hard_mssc":r.hard_mssc,"penalty":r.penalty,"normalized_penalty":r.normalized_penalty,"penalized_objective":r.penalized_objective,"rho":r.rho,"rho_reduction_steps":r.rho_reduction_steps,"centers":r.centers_data}
+        cluster_sizes = None
+        if r.labels_path and Path(r.labels_path).is_file():
+            try:
+                lbls = np.load(r.labels_path, allow_pickle=False).reshape(-1)
+                uniq, cnts = np.unique(lbls, return_counts=True)
+                cluster_sizes = {str(int(k)): int(v) for k, v in zip(uniq, cnts)}
+            except Exception:
+                cluster_sizes = None
+        return {
+            "experiment_id":self.public_id(exp.id),
+            "actual_cluster_count":r.actual_cluster_count,
+            "iterations":r.iterations,
+            "mssc":r.mssc,
+            "soft_mssc":r.mssc,
+            "hard_mssc":r.hard_mssc,
+            "penalty":r.penalty,
+            "normalized_penalty":r.normalized_penalty,
+            "penalized_objective":r.penalized_objective,
+            "rho":r.rho,
+            "rho_reduction_steps":r.rho_reduction_steps,
+            "centers":r.centers_data,
+            "cluster_sizes":cluster_sizes,
+            "runtime_seconds":exp.runtime_seconds,
+        }
 
     def compare(self, experiment_ids, metrics):
         experiments=[self.get(eid) for eid in experiment_ids]
@@ -599,14 +638,26 @@ class ExperimentService:
             labels=np.load(result.labels_path) if result.labels_path and Path(result.labels_path).is_file() else None
             if labels is not None and ("SILHOUETTE" in metrics or "DAVIES_BOULDIN" in metrics):
                 try:
-                    from sklearn.metrics import silhouette_score, davies_bouldin_score
                     X=self._load_matrix(self.session,exp)
-                    if len(np.unique(labels)) > 1 and len(np.unique(labels)) < len(labels):
-                        values["SILHOUETTE"]=float(silhouette_score(X,labels)); values["DAVIES_BOULDIN"]=float(davies_bouldin_score(X,labels))
-                    else: unavailable.extend([m for m in ("SILHOUETTE","DAVIES_BOULDIN") if m in metrics])
+                    seed = int(exp.config.random_state if exp.config and exp.config.random_state is not None else 42)
+                    _, dbi, sil, _ = score_clustering(
+                        X,
+                        labels,
+                        None,
+                        random_state=seed,
+                        sample_limit=METRIC_SAMPLE_LIMIT,
+                    )
+                    if sil is not None:
+                        values["SILHOUETTE"] = sil
+                    elif "SILHOUETTE" in metrics:
+                        unavailable.append("SILHOUETTE")
+                    if dbi is not None:
+                        values["DAVIES_BOULDIN"] = dbi
+                    elif "DAVIES_BOULDIN" in metrics:
+                        unavailable.append("DAVIES_BOULDIN")
                 except Exception: unavailable.extend([m for m in ("SILHOUETTE","DAVIES_BOULDIN") if m in metrics])
             else: unavailable.extend([m for m in ("SILHOUETTE","DAVIES_BOULDIN") if m in metrics])
-            row={"experiment_id":self.public_id(exp.id),"algorithm":exp.algorithm_code,"dataset_id":f"ds_{exp.dataset_id}","metrics":{m:values.get(m) for m in metrics},"unavailable_metrics":sorted(set(unavailable))}
+            row={"experiment_id":self.public_id(exp.id),"algorithm":exp.algorithm_code,"dataset_id":f"ds_{exp.dataset_id}","n_clusters":result.actual_cluster_count,"metrics":{m:values.get(m) for m in metrics},"unavailable_metrics":sorted(set(unavailable))}
             rows.append(row)
         return {"experiments":rows,"dataset_comparison":{"same_dataset":len(dataset_ids)==1,"dataset_ids":[f"ds_{i}" for i in sorted(dataset_ids)],"warning":None if len(dataset_ids)==1 else "Experiments use different datasets; metric comparisons may not be directly comparable."}}
 

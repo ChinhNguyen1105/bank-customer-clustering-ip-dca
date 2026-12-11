@@ -1,14 +1,27 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
 import joblib
+import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import MinMaxScaler, OneHotEncoder
+
+from app.algorithms.benchmark_data import _MISSING_VALUES
+from app.algorithms.feature_selection import rank_feature_groups_by_pca
+
+_CSV_NA_VALUES = sorted(
+    {
+        token
+        for value in _MISSING_VALUES
+        if value
+        for token in (value, value.upper(), value.capitalize())
+    }
+)
 
 
 class DatasetProcessor:
@@ -37,6 +50,8 @@ class DatasetProcessor:
             encoding=encoding,
             sep=delimiter,
             header=header,
+            na_values=_CSV_NA_VALUES,
+            keep_default_na=True,
         )
 
         if not has_header:
@@ -101,6 +116,80 @@ class DatasetProcessor:
             )
 
         return result
+
+    @classmethod
+    def rank_features_pca(
+        cls,
+        frame: pd.DataFrame,
+        candidate_columns: list[str],
+        *,
+        variance_threshold: float = 0.95,
+    ) -> list[dict[str, Any]]:
+        """Rank candidate source columns using variance-weighted PCA loadings."""
+        valid_columns = [
+            col for col in candidate_columns
+            if col in frame.columns and not frame[col].isna().all()
+        ]
+        if not valid_columns or len(frame) < 2:
+            return []
+
+        work = frame.loc[:, valid_columns].copy()
+        numeric_cols: list[int] = []
+        categorical_cols: list[int] = []
+        for idx, col in enumerate(valid_columns):
+            if pd.api.types.is_numeric_dtype(work[col]) or cls._looks_numeric(work[col]):
+                converted = pd.to_numeric(work[col], errors="coerce")
+                if not np.isfinite(converted.dropna().to_numpy(dtype=float)).all():
+                    continue
+                work[col] = converted
+                numeric_cols.append(idx)
+            else:
+                work[col] = work[col].astype(object)
+                categorical_cols.append(idx)
+
+        transformers = []
+        if numeric_cols:
+            transformers.append(
+                ("numeric", make_pipeline(SimpleImputer(strategy="median")), numeric_cols)
+            )
+        if categorical_cols:
+            transformers.append(
+                (
+                    "categorical",
+                    make_pipeline(
+                        SimpleImputer(strategy="most_frequent"),
+                        OneHotEncoder(handle_unknown="ignore", sparse_output=False),
+                    ),
+                    categorical_cols,
+                )
+            )
+        if not transformers:
+            return []
+
+        preprocessor = ColumnTransformer(transformers, remainder="drop")
+        encoded = preprocessor.fit_transform(work)
+        scaled = MinMaxScaler().fit_transform(encoded)
+
+        transformed_names = [valid_columns[idx] for idx in numeric_cols]
+        transformed_groups = list(numeric_cols)
+        if categorical_cols:
+            encoder = preprocessor.named_transformers_["categorical"].named_steps[
+                "onehotencoder"
+            ]
+            for idx, categories in zip(categorical_cols, encoder.categories_):
+                source_name = valid_columns[idx]
+                transformed_names.extend([source_name] * len(categories))
+                transformed_groups.extend([idx] * len(categories))
+
+        if scaled.ndim != 2 or scaled.shape[1] == 0 or not np.isfinite(scaled).all():
+            return []
+
+        return rank_feature_groups_by_pca(
+            scaled,
+            transformed_names,
+            feature_groups=transformed_groups,
+            variance_threshold=variance_threshold,
+        )
 
     @staticmethod
     def _looks_numeric(series: pd.Series) -> bool:
@@ -211,11 +300,13 @@ class DatasetProcessor:
 
         warnings: list[str] = []
         outlier_config = config.get("outlier_strategy") or {}
+        outlier_params = outlier_config.get("parameters") or {}
         outlier_method = str(
             outlier_config.get("method", "NONE")
         ).upper()
         outlier_action = str(
-            outlier_config.get("action", "clip")
+            outlier_config.get("action")
+            or outlier_params.get("action", "clip")
         ).lower()
 
         outliers_handled = 0
@@ -224,8 +315,16 @@ class DatasetProcessor:
         # Outlier handling: IQR
         # ----------------------------------------------------
         if outlier_method == "IQR":
-            parameters = outlier_config.get("parameters") or {}
-            factor = float(parameters.get("factor", 1.5))
+            parameters = outlier_params
+            factor = float(
+                parameters.get(
+                    "factor",
+                    parameters.get(
+                        "threshold",
+                        parameters.get("multiplier", 1.5),
+                    ),
+                )
+            )
 
             if factor <= 0:
                 raise ValueError("IQR factor must be greater than 0")

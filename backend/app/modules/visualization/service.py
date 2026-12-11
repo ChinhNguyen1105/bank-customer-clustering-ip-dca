@@ -2,6 +2,7 @@ import numpy as np
 from sklearn.decomposition import PCA
 from sqlalchemy.orm import Session
 from app.core.exceptions import ResourceConflictError, ResourceNotFoundError
+from app.algorithms.benchmark_data import sample_indices_preserving_clusters
 from app.modules.experiments.models import Experiment
 from app.modules.evaluation.data import load_experiment_data, load_labels
 
@@ -22,12 +23,9 @@ class VisualizationService:
     def _indices(labels, sample_size, random_state):
         n=len(labels)
         if sample_size is None or sample_size>=n: return np.arange(n)
-        unique=np.unique(labels)
-        if len(unique)>sample_size: raise ResourceConflictError("sample_size must be at least the number of clusters.", error_code="INVALID_SAMPLE_SIZE")
-        rng=np.random.default_rng(random_state)
-        chosen=[int(rng.choice(np.flatnonzero(labels==c))) for c in unique]
-        rest=np.setdiff1d(np.arange(n),np.asarray(chosen,dtype=int))
-        return np.concatenate([chosen,rng.choice(rest,size=sample_size-len(chosen),replace=False)]).astype(int)
+        sampled=sample_indices_preserving_clusters(labels, sample_size, random_state)
+        if sampled is None: raise ResourceConflictError("sample_size must be at least the number of clusters.", error_code="INVALID_SAMPLE_SIZE")
+        return sampled.astype(int)
 
     def pca(self, experiment_id, dimensions=2, sample_size=5000, random_state=42):
         if dimensions not in (2,3): raise ResourceConflictError("dimensions must be 2 or 3.", error_code="INVALID_DIMENSIONS")

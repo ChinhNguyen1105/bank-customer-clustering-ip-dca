@@ -20,6 +20,9 @@ export interface EvaluationMetricsPayload {
 
 export interface RunEvaluationPayload {
   metrics?: string[];
+  target_column?: string | null;
+  sample_size?: number | null;
+  random_state?: number;
   include_external?: boolean;
   ground_truth_column?: string | null;
 }
@@ -74,7 +77,7 @@ export interface ClusterAssignmentItem {
   customer_id?: string | number;
   cluster_label?: number;
   cluster?: number;
-  membership?: number | null;
+  membership?: number | number[] | null;
   confidence?: number | null;
   distance_to_centroid?: number | null;
   membership_probability?: number | null;
@@ -83,6 +86,7 @@ export interface ClusterAssignmentItem {
 
 export interface CompareExperimentsPayload {
   experiment_ids: string[];
+  metrics?: string[];
 }
 
 export interface ComparedExperimentRow {

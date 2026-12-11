@@ -9,8 +9,8 @@ import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 
-from app.algorithms.ip_dca.dca import ip_dca
-from app.algorithms.ip_dca.elbow_dca import estimate_elbow_k
+from app.algorithms.elbow_dca import estimate_elbow_k, save_elbow_plot
+from app.algorithms.model.dca import ip_dca
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.exceptions import BusinessRuleError, ResourceConflictError, ResourceNotFoundError
@@ -177,34 +177,27 @@ class ElbowSearchService:
 
     @staticmethod
     def _render_chart(search: ElbowSearch, rows: list[ElbowSearchResult]) -> str:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-
         output_dir = (settings.storage_path / "elbow" / f"elbow_search_{search.id}").resolve()
         output_dir.mkdir(parents=True, exist_ok=True)
         output_path = output_dir / "elbow_chart.png"
-        ks = [row.k for row in rows]
-        values = [float(row.soft_mssc if row.soft_mssc is not None else row.mssc) for row in rows]
-        fig, ax = plt.subplots(figsize=(8, 5))
-        ax.plot(ks, values, marker="o")
-        if search.estimated_k in ks:
-            idx = ks.index(search.estimated_k)
-            ax.scatter([ks[idx]], [values[idx]], label=f"Estimated elbow: K={search.estimated_k}")
-            ax.axvline(search.estimated_k, linestyle="--", alpha=0.5)
-            ax.legend()
-        ax.set_xticks(ks)
-        ax.set_xlabel("Number of clusters (K)")
-        ax.set_ylabel(search.objective_type)
-        ax.set_title(search.name or f"Elbow Search {search.id}")
-        ax.grid(True, alpha=0.3)
-        fig.tight_layout()
-        fig.savefig(output_path, dpi=160)
-        plt.close(fig)
+        plot_rows = [
+            {
+                "k": row.k,
+                "mssc": float(row.soft_mssc if row.soft_mssc is not None else row.mssc),
+            }
+            for row in rows
+        ]
+        elbow_k = search.estimated_k if search.estimated_k in {r.k for r in rows} else None
+        save_elbow_plot(
+            plot_rows,
+            elbow_k,
+            output_path,
+            title=search.name or f"IP-DCA Elbow Search {search.id}",
+        )
         return str(output_path)
 
     @staticmethod
-    def run_background(search_id: int) -> None:
+    def run_background(search_id: int, *, t: float = 10.0, tol: float = 1e-6) -> None:
         with SessionLocal() as db:
             service = ElbowSearchService(db)
             search = service.repo.get(search_id)
@@ -249,9 +242,9 @@ class ElbowSearchService:
                     result = ip_dca(
                         X,
                         n_clusters=k,
-                        t=10.0,
+                        t=t,
                         max_iter=search.max_iter,
-                        tol=1e-6,
+                        tol=tol,
                         random_state=int(search.random_state or 0) + k,
                         n_init=search.n_init,
                         progress_callback=on_init,

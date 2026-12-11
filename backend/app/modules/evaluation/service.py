@@ -6,7 +6,8 @@ from app.core.exceptions import ResourceNotFoundError, ResourceConflictError
 from app.modules.experiments.models import Experiment
 from app.modules.evaluation.models import ExperimentMetric
 from app.modules.evaluation.data import load_experiment_data, load_labels
-from app.algorithms.ip_dca.dca import hard_mssc_objective
+from app.algorithms.benchmark_data import sample_indices_preserving_clusters
+from app.algorithms.model.dca import hard_mssc_objective
 
 METRIC_KEYS = {"SILHOUETTE":"silhouette_score", "ARI":"ari_score", "MSSC":"mssc", "HARD_MSSC":"hard_mssc", "DAVIES_BOULDIN":"davies_bouldin_index"}
 
@@ -15,15 +16,7 @@ def _sample_indices(labels, sample_size, random_state):
     n = len(labels)
     if sample_size is None or sample_size >= n:
         return np.arange(n)
-    unique = np.unique(labels)
-    if len(unique) > sample_size:
-        return None
-    rng = np.random.default_rng(random_state)
-    # Reserve one observation from every cluster, then fill without replacement.
-    chosen = [int(rng.choice(np.flatnonzero(labels == cluster))) for cluster in unique]
-    remaining = np.setdiff1d(np.arange(n), np.asarray(chosen, dtype=int))
-    extra = rng.choice(remaining, size=sample_size-len(chosen), replace=False)
-    return np.concatenate([np.asarray(chosen, dtype=int), extra.astype(int)])
+    return sample_indices_preserving_clusters(labels, sample_size, random_state)
 
 
 class EvaluationService:
@@ -51,7 +44,7 @@ class EvaluationService:
         for code in request.metrics:
             value = None; status = "COMPLETED"; warnings = []; evaluated = len(X)
             try:
-                if code in ("SILHOUETTE", "DAVIES_BOULDIN"):
+                if code == "SILHOUETTE":
                     if idx is None:
                         status="SKIPPED"; warnings.append("sample_size is smaller than the number of clusters.")
                     else:
@@ -59,8 +52,14 @@ class EvaluationService:
                         k=len(np.unique(ys))
                         if k < 2 or k >= len(ys):
                             status="SKIPPED"; warnings.append("Metric requires 2 <= number of clusters < number of evaluated samples.")
-                        elif code == "SILHOUETTE": value=float(silhouette_score(xs, ys))
-                        else: value=float(davies_bouldin_score(xs, ys))
+                        else:
+                            value=float(silhouette_score(xs, ys))
+                elif code == "DAVIES_BOULDIN":
+                    k=len(np.unique(labels))
+                    if k < 2 or k >= len(labels):
+                        status="SKIPPED"; warnings.append("Metric requires 2 <= number of clusters < number of evaluated samples.")
+                    else:
+                        value=float(davies_bouldin_score(X, labels))
                 elif code == "ARI":
                     if y_true is None:
                         status="UNAVAILABLE"; warnings.append("Ground-truth labels are not available; ARI was not computed.")

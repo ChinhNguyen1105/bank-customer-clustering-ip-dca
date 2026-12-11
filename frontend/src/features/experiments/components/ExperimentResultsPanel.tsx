@@ -30,6 +30,7 @@ export function ExperimentResultsPanel({
 }: ExperimentResultsPanelProps) {
   const [subTab, setSubTab] = useState<"summary" | "inits" | "logs">("summary");
   const [logLevel, setLogLevel] = useState<string>("");
+  const [exportBanner, setExportBanner] = useState<string | null>(null);
 
   const {
     data: results,
@@ -61,13 +62,16 @@ export function ExperimentResultsPanel({
 
   const exportMutation = useExportExperiment(experimentId);
 
-  const handleExport = async (
-    exportType: "LABELS_CSV" | "CENTROIDS_CSV" | "SUMMARY_JSON",
-    format: "csv" | "json"
-  ) => {
+  const handleExport = async (format: "CSV" | "JSON") => {
+    setExportBanner(null);
     const res = await exportMutation.mutateAsync({
-      export_type: exportType,
       format,
+      include: [
+        "CLUSTER_LABELS",
+        "CLUSTER_CENTERS",
+        "METRICS",
+        "CONFIGURATION",
+      ],
     });
     if (res.download_url) {
       const base =
@@ -77,7 +81,11 @@ export function ExperimentResultsPanel({
         ? res.download_url
         : `${base}${res.download_url}`;
       window.open(fullUrl, "_blank");
+      return;
     }
+    setExportBanner(
+      `Export ${format} generated (${res.export_id ?? "registered"}) — download it from the Artifacts page.`
+    );
   };
 
   const clusterSizesEntries = Object.entries(results?.cluster_sizes ?? {});
@@ -132,30 +140,37 @@ export function ExperimentResultsPanel({
           </button>
         </div>
 
-        {/* Export Actions (UC28) */}
+        {/* Export Actions (UC32) */}
         {isCompleted && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"
               disabled={exportMutation.isPending}
-              onClick={() => handleExport("LABELS_CSV", "csv")}
+              onClick={() => handleExport("CSV")}
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Export Labels CSV</span>
+              <span>Export CSV</span>
             </Button>
             <Button
               size="sm"
               variant="outline"
               disabled={exportMutation.isPending}
-              onClick={() => handleExport("CENTROIDS_CSV", "csv")}
+              onClick={() => handleExport("JSON")}
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Export Centroids</span>
+              <span>Export JSON</span>
             </Button>
           </div>
         )}
       </div>
+
+      {exportBanner && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+          <span>{exportBanner}</span>
+        </div>
+      )}
 
       {exportMutation.error && (
         <ErrorAlert error={exportMutation.error} title="Export Error" />

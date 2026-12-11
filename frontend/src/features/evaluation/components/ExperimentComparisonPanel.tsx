@@ -27,7 +27,10 @@ export function ExperimentComparisonPanel({
 
   const handleCompare = () => {
     if (selectedIds.length < 2) return;
-    compareMutation.mutate({ experiment_ids: selectedIds });
+    compareMutation.mutate({
+      experiment_ids: selectedIds,
+      metrics: ["SILHOUETTE", "DAVIES_BOULDIN", "MSSC", "HARD_MSSC", "RUNTIME"],
+    });
   };
 
   const rows =
@@ -112,10 +115,10 @@ export function ExperimentComparisonPanel({
               <tr className="border-b border-brand-mist/50 bg-brand-canvas/70 text-brand-navy">
                 <th className="px-4 py-2.5 font-semibold">Experiment</th>
                 <th className="px-4 py-2.5 font-semibold">Dataset / K</th>
-                <th className="px-4 py-2.5 font-semibold">MSSC ↓</th>
+                <th className="px-4 py-2.5 font-semibold">Soft MSSC ↓</th>
+                <th className="px-4 py-2.5 font-semibold">Hard MSSC ↓</th>
                 <th className="px-4 py-2.5 font-semibold">Silhouette ↑</th>
                 <th className="px-4 py-2.5 font-semibold">Davies-Bouldin ↓</th>
-                <th className="px-4 py-2.5 font-semibold">Calinski-Harabasz ↑</th>
                 <th className="px-4 py-2.5 font-semibold">Runtime (s)</th>
               </tr>
             </thead>
@@ -130,15 +133,12 @@ export function ExperimentComparisonPanel({
                   matchedExp?.configuration?.n_clusters ??
                   matchedExp?.n_clusters ??
                   "—";
-                const mssc = r.metrics?.MSSC ?? r.mssc ?? r.hard_mssc ?? null;
+                const mssc = r.metrics?.MSSC ?? r.mssc ?? null;
+                const hardMssc = r.metrics?.HARD_MSSC ?? r.hard_mssc ?? mssc;
                 const silhouette =
                   r.metrics?.SILHOUETTE ?? r.silhouette_score ?? null;
                 const daviesBouldin =
                   r.metrics?.DAVIES_BOULDIN ?? r.davies_bouldin_index ?? null;
-                const calinski =
-                  r.metrics?.CALINSKI_HARABASZ ??
-                  r.calinski_harabasz_index ??
-                  null;
                 const runtime =
                   r.metrics?.RUNTIME ?? r.runtime_seconds ?? null;
 
@@ -154,16 +154,16 @@ export function ExperimentComparisonPanel({
                       {r.dataset_id ?? matchedExp?.dataset_id ?? "—"} • K={String(kVal)}
                     </td>
                     <td className="px-4 py-2.5 font-mono font-semibold text-brand-navy">
-                      {formatNumber(mssc, 2)}
+                      {formatNumber(mssc, 4)}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-brand-navy">
+                      {formatNumber(hardMssc, 4)}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-emerald-700">
                       {formatNumber(silhouette, 4)}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-brand-indigo">
                       {formatNumber(daviesBouldin, 4)}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono">
-                      {formatNumber(calinski, 2)}
                     </td>
                     <td className="px-4 py-2.5 font-mono">
                       {formatNumber(runtime, 3)}

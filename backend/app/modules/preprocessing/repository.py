@@ -31,6 +31,14 @@ class PreprocessingRepository:
     def get_run(self, run_id: int) -> PreprocessingRun | None:
         return self.session.scalar(select(PreprocessingRun).where(PreprocessingRun.id == run_id))
 
+    def list_runs(self, dataset_id: int) -> list[PreprocessingRun]:
+        stmt = (
+            select(PreprocessingRun)
+            .where(PreprocessingRun.dataset_id == dataset_id)
+            .order_by(PreprocessingRun.id.desc())
+        )
+        return list(self.session.scalars(stmt).all())
+
     def has_active_runs(self, config_id: int) -> bool:
         stmt = select(func.count()).select_from(PreprocessingRun).where(
             PreprocessingRun.config_id == config_id,

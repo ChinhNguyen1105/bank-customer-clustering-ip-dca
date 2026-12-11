@@ -1,7 +1,7 @@
-﻿import numpy as np
+import numpy as np
 import pytest
 
-from app.algorithms.evaluation import evaluate_dca
+from app.algorithms import evaluate_dca
 
 
 def test_resolve_cluster_count_from_true_labels():
@@ -26,7 +26,7 @@ def test_resolve_cluster_count_requires_count_without_labels():
 def test_sample_indices_preserving_clusters():
     labels = np.array([0, 0, 0, 1, 1, 1, 2, 2, 2])
 
-    indices = evaluate_dca._sample_indices_preserving_clusters(
+    indices = evaluate_dca.sample_indices_preserving_clusters(
         labels,
         sample_size=5,
         random_state=42,
@@ -40,7 +40,7 @@ def test_sample_indices_preserving_clusters():
 def test_sample_indices_returns_none_when_clusters_exceed_sample_size():
     labels = np.array([0, 1, 2, 3, 4])
 
-    result = evaluate_dca._sample_indices_preserving_clusters(
+    result = evaluate_dca.sample_indices_preserving_clusters(
         labels,
         sample_size=3,
         random_state=42,
@@ -281,6 +281,7 @@ def test_print_results_formats_float_values(capsys):
             "features": 4,
             "clusters": 3,
             "silhouette": 0.75678,
+            "davies_bouldin": 0.4321,
             "ari": 0.91234,
             "runtime_seconds": 1.23456,
         }
@@ -645,6 +646,7 @@ def test_main_runs_dataset_and_exports_csv(
             "features": 2,
             "clusters": 2,
             "silhouette": 0.75,
+            "davies_bouldin": 0.45,
             "ari": 1.0,
             "runtime_seconds": 0.5,
             "iterations": 10,

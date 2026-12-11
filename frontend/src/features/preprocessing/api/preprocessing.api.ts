@@ -4,6 +4,7 @@ import { TaskStatus } from "@/types/common.types";
 import {
   CreatePreprocessingConfigPayload,
   DatasetFeature,
+  FeatureRankingResponse,
   PreprocessedPreview,
   PreprocessingConfig,
   PreprocessingRun,
@@ -14,6 +15,11 @@ export const preprocessingApi = {
     http.get<PreprocessingRun[]>(ENDPOINTS.DATASETS.PREPROCESSING_RUNS(datasetId)),
   getFeatures: (datasetId: string) =>
     http.get<DatasetFeature[]>(ENDPOINTS.DATASETS.FEATURES(datasetId)),
+  getFeatureRanking: (datasetId: string, varianceThreshold = 0.95) =>
+    http.get<FeatureRankingResponse>(
+      ENDPOINTS.DATASETS.FEATURE_RANKING(datasetId),
+      { params: { variance_threshold: varianceThreshold } }
+    ),
 
   createConfig: (datasetId: string, payload: CreatePreprocessingConfigPayload) =>
     http.post<

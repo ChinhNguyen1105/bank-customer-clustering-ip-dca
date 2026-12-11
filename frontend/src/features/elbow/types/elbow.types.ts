@@ -9,6 +9,8 @@ export interface ElbowConfiguration {
   tol: number;
   max_iter: number;
   n_init: number;
+  vns_init?: boolean;
+  sample_size?: number | null;
 }
 
 export interface CreateElbowSearchPayload {

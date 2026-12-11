@@ -23,6 +23,8 @@ export const createExperimentSchema = z.object({
     .int("n_init must be an integer")
     .min(1, "n_init must be >= 1")
     .max(200, "n_init cannot exceed 200"),
+  vns_init: z.boolean(),
+  random_state: z.number().int("Random seed must be an integer"),
 });
 
 export type CreateExperimentFormValues = z.infer<typeof createExperimentSchema>;

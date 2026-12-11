@@ -1,9 +1,9 @@
-﻿import csv
+import csv
 
 import numpy as np
 import pytest
 
-from app.algorithms.ip_dca import elbow_dca
+from app.algorithms import elbow_dca
 
 
 def test_estimate_elbow_k_finds_elbow():

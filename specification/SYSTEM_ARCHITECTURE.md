@@ -26,9 +26,9 @@ Both the Backend and Frontend are organized into corresponding business modules.
 | **ORM** | SQLAlchemy | Interacting with MySQL |
 | **Data Validation** | Pydantic | Validating input and output data |
 | **Database Migration** | Alembic | Managing database schema migrations |
-| **Data Processing** | NumPy, Pandas | Data processing and manipulation |
-| **Machine Learning** | Scikit-learn | Preprocessing and clustering evaluation |
-| **Visualization** | Matplotlib, Seaborn | Visualizing clustering results |
+| **Data Processing** | NumPy, Pandas, Joblib | Data processing, matrix computation, and pipeline serialization |
+| **Machine Learning** | Scikit-learn | Preprocessing transformers, PCA projection, and clustering evaluation metrics |
+| **Visualization & CLI** | Matplotlib, Seaborn, Tabulate | Visualizing clustering/elbow results and standalone CLI summaries |
 | **Frontend Framework** | Next.js | Building the web application UI |
 | **Frontend Language** | TypeScript | Developing type-safe user interfaces |
 | **Styling** | Tailwind CSS | Styling and responsive layout design |
@@ -125,7 +125,7 @@ backend/
 │   ├── modules/
 │   │   ├── datasets/
 │   │   ├── preprocessing/
-│   │   ├── algorithms/
+│   │   ├── algorithm_documentation/
 │   │   ├── experiments/
 │   │   ├── elbow/
 │   │   ├── evaluation/
@@ -137,13 +137,17 @@ backend/
 │   │   └── privacy/
 │   │
 │   ├── algorithms/
-│   │   ├── ip_dca/
-│   │   │   ├── dca.py
-│   │   │   ├── initialization.py
-│   │   │   └── objective.py
-│   │   │
-│   │   ├── clustering/
-│   │   └── evaluation/
+│   │   ├── __init__.py
+│   │   ├── benchmark_data.py
+│   │   ├── feature_selection.py
+│   │   ├── elbow_dca.py
+│   │   ├── evaluate_dca.py
+│   │   ├── compare.py
+│   │   └── model/
+│   │       ├── __init__.py
+│   │       ├── dca.py
+│   │       ├── kmeans.py
+│   │       └── fcm.py
 │   │
 │   ├── workers/
 │   │   ├── job_manager.py
@@ -202,18 +206,18 @@ Not every module is required to include all files listed above. For modules with
 | :--- | :--- |
 | `datasets` | Upload, read, validate, and manage Datasets |
 | `preprocessing` | Preprocess data, handle missing values, encode categorical features, and scale features |
-| `algorithms` | Manage metadata and configurations of supported algorithms |
-| `experiments` | Create, execute, and manage clustering experiments |
-| `elbow` | Execute Elbow Search to determine optimal cluster counts |
-| `evaluation` | Compute clustering quality evaluation metrics |
-| `visualization` | Generate visualization payloads and clustering plots |
-| `comparison` | Compare clustering results across multiple algorithms |
-| `sensitivity` | Perform sensitivity analysis on algorithm hyperparameters |
+| `algorithm_documentation` | Manage documentation, formulas, and parameter specifications of supported algorithms (`IP_DCA`, `KMEANS`, `FCM`) |
+| `experiments` | Create, execute, and manage IP-DCA clustering experiments |
+| `elbow` | Execute Elbow Search (`elbow_dca.py`) to determine optimal cluster counts |
+| `evaluation` | Compute clustering quality evaluation metrics (`evaluate_dca.py`) |
+| `visualization` | Generate PCA projections, cluster distributions, and visualization payloads |
+| `comparison` | Compare clustering results across `IP_DCA`, `KMEANS`, and `FCM` (`compare.py`) |
+| `sensitivity` | Perform sensitivity analysis on IP-DCA hyperparameters and initialization strategies |
 | `cluster_analysis` | Analyze characteristics and interpret customer clusters |
 | `artifacts` | Manage and export results, charts, and reports |
 | `privacy` | Validate and handle sensitive customer data requirements |
 
-> **Note:** The `modules/algorithms` module handles API operations and algorithm metadata management, whereas the top-level `algorithms/` directory contains the actual mathematical algorithm implementations. These two components serve distinct responsibilities.
+> **Note:** The `modules/algorithm_documentation` module handles API operations and technical metadata documentation, whereas `app/algorithms/` contains the mathematical algorithm models (`model/dca.py`, `model/kmeans.py`, `model/fcm.py`) and reusable data-mining pipelines (`benchmark_data.py`, `feature_selection.py`, `elbow_dca.py`, `evaluate_dca.py`, `compare.py`). These two components serve distinct responsibilities.
 
 ### 2.6. Request Processing Flow
 An incoming Frontend request is processed through the following flow:
@@ -458,7 +462,7 @@ The Backend and Frontend communicate via REST APIs:
 | :--- | :--- | :--- |
 | **Dataset Management** | `datasets` | `datasets` |
 | **Preprocessing** | `preprocessing` | `preprocessing` |
-| **Algorithm Management** | `algorithms` | `algorithms` |
+| **Algorithm Management** | `algorithm_documentation` | `algorithms` |
 | **Experiment Management** | `experiments` | `experiments` |
 | **Elbow Search** | `elbow` | `elbow` |
 | **Evaluation** | `evaluation` | `evaluation` |

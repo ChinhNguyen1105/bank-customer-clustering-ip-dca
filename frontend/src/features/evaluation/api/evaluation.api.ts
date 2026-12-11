@@ -15,7 +15,11 @@ export const evaluationApi = {
   runEvaluation: (experimentId: string, payload?: RunEvaluationPayload) =>
     http.post<EvaluationMetricsPayload, RunEvaluationPayload>(
       ENDPOINTS.EXPERIMENTS.EVALUATIONS(experimentId),
-      payload ?? { include_external: true }
+      payload ?? {
+        metrics: ["SILHOUETTE", "ARI", "MSSC", "HARD_MSSC", "DAVIES_BOULDIN"],
+        sample_size: 2000,
+        random_state: 42,
+      }
     ),
 
   getEvaluations: (experimentId: string) =>

@@ -28,7 +28,12 @@ def create_elbow_search(
     service: ServiceDep,
 ):
     item = service.create(payload)
-    background_tasks.add_task(ElbowSearchService.run_background, item.id)
+    background_tasks.add_task(
+        ElbowSearchService.run_background,
+        item.id,
+        t=payload.configuration.t,
+        tol=payload.configuration.tol,
+    )
     return {
         "success": True,
         "message": "Elbow Search accepted for execution.",

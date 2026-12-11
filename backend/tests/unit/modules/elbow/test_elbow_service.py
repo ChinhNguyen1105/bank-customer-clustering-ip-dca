@@ -1,6 +1,6 @@
 import pytest
 
-from app.algorithms.ip_dca.elbow_dca import estimate_elbow_k
+from app.algorithms.elbow_dca import estimate_elbow_k
 from app.modules.elbow.service import ElbowSearchService
 
 

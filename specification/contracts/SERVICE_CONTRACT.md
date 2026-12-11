@@ -2,7 +2,7 @@
 
 > **Version:** `1.0`  
 > **Scope:** Backend Business Services and Core Algorithm Integration  
-> **Design Basis:** 61 Use Cases, `dca.py`, `benchmark_data.py`, `elbow_dca.py`, `evaluate_dca.py`
+> **Design Basis:** 61 Use Cases, `app/algorithms/model/dca.py`, `app/algorithms/model/kmeans.py`, `app/algorithms/model/fcm.py`, `app/algorithms/benchmark_data.py`, `app/algorithms/feature_selection.py`, `app/algorithms/elbow_dca.py`, `app/algorithms/evaluate_dca.py`, `app/algorithms/compare.py`
 
 ---
 
@@ -154,13 +154,13 @@ The Service Contract serves as the foundation for:
 
 #### Core Integration
 
-Uses:
+Uses (`app/algorithms/benchmark_data.py`):
 
-- `load_csv_file()`
+- `load_csv_file()` / `load_csv_file_with_feature_names()`
 - `_parse_csv_content()`
-- Data validation and profiling functions in `benchmark_data.py`.
+- `_is_identifier_column()`, `_is_missing()`, and `_as_float()` for column profiling and validation.
 
-> **Status:** Partial CSV reading and parsing logic exists in core; upload, preview, metadata management, and storage operations must be built at the Service layer.
+> **Status:** Core CSV parsing, identifier detection, and numeric/missing-value profiling in `benchmark_data.py` are directly reused by `DatasetService` alongside service-layer upload, preview, validation report persistence, and local storage management.
 
 ---
 
@@ -174,6 +174,7 @@ Uses:
 | Operation | Input | Output |
 | :--- | :--- | :--- |
 | `getAvailableFeatures` | `datasetId` | `FeatureList` |
+| `rankFeaturesByPCA` | `datasetId`, `varianceThreshold` | `FeatureRankingReport` |
 | `configurePreprocessing` | `datasetId`, `config` | `PreprocessingConfig` |
 | `handleMissingValues` | `datasetId`, `strategy` | `ProcessingResult` |
 | `handleOutliers` | `datasetId`, `strategy` | `ProcessingResult` |
@@ -231,23 +232,20 @@ Uses:
 
 #### Core Integration
 
-Uses:
+Uses (`app/algorithms/benchmark_data.py` & `app/algorithms/feature_selection.py`):
 
-- `load_csv_file()`
-- `_is_missing()`
-- `_as_float()`
-- `ColumnTransformer`
-- `OneHotEncoder`
-- `SimpleImputer`
-- `MinMaxScaler`
+- `load_csv_file_with_feature_names()`
+- `_is_identifier_column()`, `_is_missing()`, `_as_float()`
+- `rank_features_by_pca()`, `rank_feature_groups_by_pca()`, `apply_feature_subset()`
+- `ColumnTransformer`, `OneHotEncoder`, `SimpleImputer`, `MinMaxScaler`
 
-> **Status:** Missing value imputation, categorical encoding, and `MinMaxScaler` exist in core. Feature selection, outlier handling, preview, and fitted pipeline persistence must be added.
+> **Status:** Core missing-value detection, identifier detection, categorical encoding, `MinMaxScaler`, and variance-weighted PCA feature ranking (`feature_selection.py`) are integrated directly into `PreprocessingService`, complemented by service-layer IQR outlier handling, preview, row-mapping tracking, and `joblib` pipeline persistence.
 
 ---
 
 ### 4.3. AlgorithmDocumentationService
 
-> **Purpose:** Provide technical documentation and mathematical metadata for the IP-DCA algorithm.  
+> **Purpose:** Provide technical documentation and mathematical metadata for IP-DCA and supported baseline clustering algorithms (`K-Means`, `Fuzzy C-Means`).  
 > **Use Cases:** `UC33–UC36`
 
 #### Operations
@@ -289,16 +287,13 @@ Uses:
 
 #### Core Integration
 
-Derives technical specifications from:
+Derives technical specifications from `app/algorithms/model/` and `app/algorithms/compare.py`:
 
-- `mssc_objective()`
-- `hard_mssc_objective()`
-- `penalty()`
-- `penalized_objective()`
-- `_step()`
-- `_ip_dca_single()`
+- `app/algorithms/model/dca.py`: `ip_dca()`, `_ip_dca_single()`, `_step()`, `mssc_objective()`, `hard_mssc_objective()`, `penalty()`, `penalized_objective()`
+- `app/algorithms/model/kmeans.py`: `kmeans()`, `kmeans_objective()`, `run_kmeans_multi_init()`
+- `app/algorithms/model/fcm.py`: `fuzzy_c_means()`, `fcm_objective()`, `hard_mssc_objective()`, `run_fcm_multi_init()`
 
-> **Status:** Technical metadata can be extracted from core code. Narrative documentation, formatted equations, and academic references must be authored and verified separately.
+> **Status:** Synchronized across `IP_DCA`, `KMEANS`, and `FCM` with exact formulas, update procedures, and parameter defaults from `app/algorithms/model/`.
 
 ---
 
@@ -383,9 +378,9 @@ Derives technical specifications from:
 
 #### Core Integration
 
-Calls:
+Calls (`app/algorithms/model/dca.py`):
 
-- `ip_dca(X, n_clusters, t, max_iter, tol, random_state, n_init, vns_init, ...)`
+- `ip_dca(X, n_clusters, t, max_iter, tol, random_state, n_init, vns_init, progress_callback, initialization_callback)`
 
 Related core functions:
 
@@ -394,7 +389,7 @@ Related core functions:
 - `_vns_initialization()`
 - `_step()`
 
-> **Status:** Core supports primary parameters, progress callbacks, and detailed metrics. Task orchestration, result persistence, state tracking, and cancellation must be implemented at the Service layer.
+> **Status:** Core `model/dca.py` provides `ip_dca()` with progress and per-initialization callbacks; async worker orchestration, per-initialization persistence, state tracking, and cancellation are integrated at the Service layer.
 
 ---
 
@@ -419,7 +414,11 @@ Related core functions:
 
 - `minK`: `Integer`
 - `maxK`: `Integer`
+- `t`: `Number` *(Optional, default: `10.0`)*
+- `tol`: `Number` *(Optional, default: `1e-6`)*
+- `maxIter`: `Integer` *(Optional, default: `1000`)*
 - `nInit`: `Integer`
+- `vnsInit`: `Boolean` *(Optional, default: `true`)*
 - `sampleSize`: `Integer` *(Optional)*
 - `randomState`: `Integer`
 
@@ -458,13 +457,14 @@ Related core functions:
 
 #### Core Integration
 
-Uses:
+Uses (`app/algorithms/elbow_dca.py` & `app/algorithms/model/dca.py`):
 
 - `run_elbow_search()`
 - `estimate_elbow_k()`
+- `save_elbow_plot()`
 - `ip_dca()`
 
-> **Status:** Core supports running Elbow Search, estimating K, and exporting results. Task management, persistence, and Experiment integration must be added.
+> **Status:** Core `elbow_dca.py` supports multi-K IP-DCA search, elbow estimation, and headless chart rendering (`save_elbow_plot()`), integrated with async job persistence and K-selection in `ElbowSearchService`.
 
 ---
 
@@ -513,21 +513,20 @@ Uses:
 - Silhouette Score is computed only when cluster count and sample count meet metric preconditions.
 - ARI is computed only when ground-truth labels exist.
 - Never substitute predicted labels for ground-truth labels.
-- Davies-Bouldin Index must be added to the core evaluation module.
+- Davies-Bouldin Index is evaluated over the full feature matrix `X`, while Silhouette Score uses cluster-preserving subsampling (`sample_indices_preserving_clusters()`, default `2000` samples).
 - Each metric must report computation status and warnings if unavailable.
 - Clearly distinguish metrics computed over the full dataset versus a subsampled subset.
 
 #### Core Integration
 
-Uses:
+Uses (`app/algorithms/evaluate_dca.py`, `app/algorithms/benchmark_data.py`, `app/algorithms/model/dca.py`):
 
-- Silhouette calculation logic in `evaluate_dca.py`.
-- ARI calculation logic in `evaluate_dca.py`.
-- `mssc_objective()`.
-- `hard_mssc_objective()`.
-- Requires adding Davies-Bouldin Index calculation.
+- `silhouette_score` with `sample_indices_preserving_clusters()` (`evaluate_dca.py` / `benchmark_data.py`).
+- `davies_bouldin_score` on full `X` (`evaluate_dca.py`).
+- `adjusted_rand_score` (`evaluate_dca.py`).
+- `mssc_objective()` and `hard_mssc_objective()` (`model/dca.py`).
 
-> **Status:** Silhouette, ARI, and MSSC foundations exist in core. Davies-Bouldin Index and unified report generation must be added.
+> **Status:** Silhouette, Davies-Bouldin Index, ARI, and Soft/Hard MSSC are all implemented in core and integrated into `EvaluationService` with ground-truth label resolution across `row_mapping.json`.
 
 ---
 
@@ -589,13 +588,13 @@ Uses:
 
 #### Core Integration
 
-Uses:
+Uses (`app/algorithms/evaluate_dca.py`, `app/algorithms/benchmark_data.py`, `app/algorithms/model/dca.py`):
 
-- `save_pca_plot()`
-- PCA projection logic in `evaluate_dca.py`.
-- `labels`, `centers` from `dca.py`.
+- `save_pca_plot()` and PCA projection logic in `evaluate_dca.py`.
+- `sample_indices_preserving_clusters()` from `benchmark_data.py` for scatter payload sampling.
+- `labels`, `centers`, `memberships` from `model/dca.py`.
 
-> **Status:** Basic PCA plotting and label comparison exist in core. Cluster distribution, JSON chart data endpoints, and full interactive visualization payloads must be added.
+> **Status:** Core PCA projection and cluster-preserving sampling are integrated into `VisualizationService` to serve interactive JSON scatter payloads, cluster distributions, label comparisons, and cluster centers.
 
 ---
 
@@ -653,6 +652,8 @@ Uses:
 - `silhouetteScore`: `Number` *(Optional)*
 - `daviesBouldinIndex`: `Number` *(Optional)*
 - `mssc`: `Number` *(Optional)*
+- `ariScore`: `Number` *(Optional)*
+- `clustersFound`: `Integer` *(Optional)*
 - `runtimeSeconds`: `Number`
 - `iterations`: `Integer` *(Optional)*
 - `labelsPath`: `String`
@@ -669,9 +670,14 @@ Uses:
 
 #### Core Integration
 
-No corresponding comparison module was identified in the inspected core files. Implementations for K-Means, FCM, or Hierarchical Clustering must be integrated.
+Uses (`app/algorithms/compare.py` and `app/algorithms/model/`):
 
-> **Status:** No confirmed Service logic within the inspected core scope.
+- `ip_dca()` (`app/algorithms/model/dca.py`)
+- `run_kmeans_multi_init()` / `kmeans()` (`app/algorithms/model/kmeans.py`)
+- `run_fcm_multi_init()` / `fuzzy_c_means()` (`app/algorithms/model/fcm.py`)
+- `score_clustering()` (`app/algorithms/compare.py`) for unified `Hard MSSC`, `Silhouette`, `Davies-Bouldin`, and `ARI` evaluation.
+
+> **Status:** `IP_DCA`, `KMEANS`, and `FCM` are fully implemented in `app/algorithms/` and orchestrated asynchronously by `AlgorithmComparisonService`.
 
 ---
 
@@ -735,16 +741,13 @@ No corresponding comparison module was identified in the inspected core files. I
 
 #### Core Integration
 
-Can leverage:
+Can leverage (`app/algorithms/model/dca.py` & `app/algorithms/compare.py`):
 
-- `ip_dca()`
-- `n_init`
-- `random_state`
-- `vns_init`
-- `objective_history`
-- `penalized_objective`
+- `ip_dca()` (`n_init`, `t`, `tol`, `max_iter`, `random_state`, `vns_init`)
+- `score_clustering()` (`Hard MSSC`, `Silhouette`, `Davies-Bouldin`, `ARI`)
+- `objective_history` and `penalized_objective`
 
-> **Status:** Core provides foundational parameters and outputs. Batch execution orchestration, statistical aggregation, and sensitivity reporting must be built.
+> **Status:** Core `ip_dca()` and `score_clustering()` power `SensitivityAnalysisService` across parameter sweeps and initialization method comparisons (`KMEANS_PLUS_PLUS` vs `VNS`).
 
 ---
 
@@ -886,13 +889,14 @@ This Service must combine:
 
 #### Core Integration
 
-Coordinates outputs from:
+Coordinates outputs from `app/algorithms/`:
 
-- `dca.py`
+- `model/dca.py`
 - `elbow_dca.py`
 - `evaluate_dca.py`
+- `compare.py`
 
-> **Status:** No experiment lifecycle management exists in the inspected core modules; must be built at the Backend layer.
+> **Status:** Full experiment lifecycle management, telemetry callbacks, cross-experiment comparison (`score_clustering`), and export builders are implemented at the Backend Service layer.
 
 ---
 
@@ -1091,20 +1095,20 @@ ExperimentService
 
 ## 9. Implementation Scope by Core Readiness
 
-| Service | Existing Core Capabilities (`dca.py`, `benchmark_data.py`, `elbow_dca.py`, `evaluate_dca.py`) | Service & Backend Logic to Build |
+| Service | Existing Core Capabilities (`app/algorithms/`) | Service & Backend Logic |
 | :--- | :--- | :--- |
-| `DatasetService` | CSV loading and basic parsing (`load_csv_file`, `_parse_csv_content`) | Upload handling, validation reports, preview pagination, metadata CRUD, safe storage management |
-| `PreprocessingService` | Imputation (`SimpleImputer`), encoding (`OneHotEncoder`), scaling (`MinMaxScaler`) | Dynamic feature selection, outlier handling, fitted pipeline serialization, post-run preview |
-| `AlgorithmDocumentationService` | Objective, penalty, and step definitions in `dca.py` | Structured parameter schemas, formatted mathematical equations, academic references |
-| `ClusteringService` | `ip_dca()`, K-Means++, VNS initialization, progress callback, MSSC/penalty outputs | Async task execution, cancellation propagation, per-initialization history persistence |
-| `ElbowSearchService` | `run_elbow_search()`, `estimate_elbow_k()` | Async job tracking, cancellation, K-selection persistence, chart artifact generation |
-| `EvaluationService` | Silhouette, ARI, soft/hard MSSC | Davies-Bouldin Index implementation, subsampling controls, unified evaluation reports |
-| `VisualizationService` | PCA projection and label comparison plots (`evaluate_dca.py`) | Structured JSON scatter coordinates, cluster distribution breakdowns, unscaled center mapping |
-| `AlgorithmComparisonService` | Not present in inspected core modules | Baseline algorithm adapters (K-Means, FCM, Hierarchical) and comparative orchestration |
-| `SensitivityAnalysisService` | Parameter and seed controls in `ip_dca()` | Multi-run sweep scheduler, mean/std aggregation, sensitivity curve generation |
-| `ClusterAnalysisService` | Not present in inspected core modules | Descriptive cluster profiling, rule-based feature interpretation, business recommendations |
-| `ExperimentService` | Not present in inspected core modules | Experiment lifecycle CRUD, run history filtering, cross-experiment comparison, export builders |
-| `DataPrivacyService` | Not present in inspected core modules | Sensitive column detection, dataset anonymization pipelines, retention enforcement, audit logging |
+| `DatasetService` | CSV loading/parsing (`load_csv_file`, `load_csv_file_with_feature_names`, `_parse_csv_content`), identifier & missing-value profiling (`_is_identifier_column`, `_is_missing`, `_as_float`) | Upload handling, validation reports, preview pagination, metadata CRUD, safe storage management |
+| `PreprocessingService` | Imputation (`SimpleImputer`), encoding (`OneHotEncoder`), scaling (`MinMaxScaler`), variance-weighted PCA feature ranking (`feature_selection.py`) | Dynamic feature selection, IQR outlier handling, row-mapping persistence, fitted pipeline serialization, post-run preview |
+| `AlgorithmDocumentationService` | Objective, penalty, update steps, and parameter defaults in `model/dca.py`, `model/kmeans.py`, and `model/fcm.py` | Structured parameter schemas, formatted mathematical equations, academic references for `IP_DCA`, `KMEANS`, and `FCM` |
+| `ClusteringService` | `ip_dca()` (`model/dca.py`), K-Means++, VNS initialization, progress & initialization callbacks, MSSC/penalty outputs | Async task execution, cancellation propagation, per-initialization history persistence |
+| `ElbowSearchService` | `run_elbow_search()`, `estimate_elbow_k()`, `save_elbow_plot()` (`elbow_dca.py`) | Async job tracking, cancellation, K-selection persistence, chart artifact registration |
+| `EvaluationService` | Full-dataset Davies-Bouldin Index, cluster-preserving sampled Silhouette Score, ARI, soft/hard MSSC (`evaluate_dca.py`, `model/dca.py`) | Ground-truth label resolution via `row_mapping.json`, metric persistence, unified evaluation reports |
+| `VisualizationService` | PCA projection, `save_pca_plot()`, `sample_indices_preserving_clusters()` (`evaluate_dca.py`, `benchmark_data.py`) | Structured JSON scatter coordinates, cluster distribution breakdowns, label comparison matrices, center mapping |
+| `AlgorithmComparisonService` | Custom NumPy `kmeans()` (`model/kmeans.py`), `fuzzy_c_means()` (`model/fcm.py`), multi-init runners and `score_clustering()` (`compare.py`) | Async comparison orchestration, per-algorithm run persistence, dataset-scoped history & result APIs |
+| `SensitivityAnalysisService` | Parameter/seed/VNS controls in `ip_dca()` and metric scoring via `score_clustering()` | Multi-run sweep scheduler, initialization comparison (`KMEANS_PLUS_PLUS` vs `VNS`), sensitivity curve generation |
+| `ClusterAnalysisService` | Consumes `labels.npy`, `centers`, and dataset feature tables | Descriptive cluster profiling, data-grounded feature interpretation, business recommendations |
+| `ExperimentService` | Coordinates `model/dca.py`, `evaluate_dca.py`, and `compare.py` | Experiment lifecycle CRUD, run history filtering, cross-experiment comparison, CSV/JSON/report export builders |
+| `DataPrivacyService` | Complements `_is_identifier_column()` (`benchmark_data.py`) | Sensitive column detection, dataset anonymization pipelines, retention enforcement, audit logging |
 
 ---
 
@@ -1115,5 +1119,5 @@ This Service Contract establishes 12 cohesive business Services covering all 61 
 Key architectural guarantees:
 1. Clear separation between HTTP transport, business orchestration, and mathematical core execution.
 2. Standardized input, output, progress, and error contracts across all Services.
-3. Explicit alignment between existing core Python modules (`dca.py`, `benchmark_data.py`, `elbow_dca.py`, `evaluate_dca.py`) and newly required Backend Services.
+3. Explicit alignment between the core Python package (`app/algorithms/`: `model/dca.py`, `model/kmeans.py`, `model/fcm.py`, `benchmark_data.py`, `feature_selection.py`, `elbow_dca.py`, `evaluate_dca.py`, `compare.py`) and Backend Services.
 4. Full traceability and reproducibility through persisted configurations, random seeds, and decoupled artifact storage on drive `D:`.

@@ -52,9 +52,9 @@ const PARAMETER_PRESETS: Record<
   { label: string; defaultValues: string; description: string }
 > = {
   t: {
-    label: "Proximal Step Size (t)",
-    defaultValues: "0.1, 0.5, 1.0, 2.0, 5.0",
-    description: "Controls proximal regularization penalty weight in DCA subproblems.",
+    label: "Membership Penalty Weight (t)",
+    defaultValues: "1, 5, 10, 20, 50",
+    description: "Controls binary membership penalty weight t * p(U) in F1(U, V).",
   },
   n_init: {
     label: "Multi-Start Initializations (n_init)",
@@ -63,12 +63,12 @@ const PARAMETER_PRESETS: Record<
   },
   tol: {
     label: "Convergence Tolerance (tol)",
-    defaultValues: "0.01, 0.001, 0.0001, 0.00001",
-    description: "Stopping threshold for objective function improvement.",
+    defaultValues: "0.001, 0.0001, 0.00001, 0.000001",
+    description: "Stopping threshold for Frobenius norm of (U, V) updates.",
   },
   max_iter: {
     label: "Maximum DCA Iterations (max_iter)",
-    defaultValues: "50, 100, 200, 300, 500",
+    defaultValues: "100, 300, 500, 1000",
     description: "Upper iteration bound per initialization run.",
   },
 };
@@ -76,7 +76,6 @@ const PARAMETER_PRESETS: Record<
 const INIT_METHOD_OPTIONS = [
   { code: "VNS", label: "K-Means++ with Variable Neighborhood Search (VNS)" },
   { code: "KMEANS_PLUS_PLUS", label: "Standard K-Means++ (KMEANS_PLUS_PLUS)" },
-  { code: "RANDOM_UNIFORM", label: "Uniform Random Centroids (RANDOM_UNIFORM)" },
 ];
 
 const METRIC_OPTIONS = [
@@ -101,10 +100,10 @@ export function SensitivityPage() {
   const [nClusters, setNClusters] = useState<number>(selectedOptimalK ?? 4);
 
   // Base configuration parameters
-  const [baseT, setBaseT] = useState<number>(1.0);
-  const [baseTol, setBaseTol] = useState<number>(0.0001);
+  const [baseT, setBaseT] = useState<number>(10.0);
+  const [baseTol, setBaseTol] = useState<number>(0.000001);
   const [baseNInit, setBaseNInit] = useState<number>(5);
-  const [baseMaxIter, setBaseMaxIter] = useState<number>(300);
+  const [baseMaxIter, setBaseMaxIter] = useState<number>(1000);
 
   // Mode 1: PARAMETER
   const [paramName, setParamName] = useState<string>("t");

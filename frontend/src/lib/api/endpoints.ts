@@ -6,6 +6,7 @@ export const ENDPOINTS = {
     PREVIEW: (id: string) => `/datasets/${id}/preview`,
     VALIDATE: (id: string) => `/datasets/${id}/validate`,
     FEATURES: (id: string) => `/datasets/${id}/features`,
+    FEATURE_RANKING: (id: string) => `/datasets/${id}/feature-ranking`,
     PREPROCESSING_CONFIGS: (id: string) =>
       `/datasets/${id}/preprocessing-configs`,
     PREPROCESSING_RUNS: (id: string) => `/datasets/${id}/preprocessing-runs`,

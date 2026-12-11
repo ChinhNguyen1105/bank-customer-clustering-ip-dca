@@ -11,6 +11,7 @@ import {
   Play,
   Save,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -107,10 +108,13 @@ export function PreprocessingPage() {
 
     for (const f of features) {
       const lower = f.name.toLowerCase();
-      const isIdentifier = IDENTIFIER_HINTS.some(
-        (hint) => lower === hint || lower.endsWith("_id")
-      );
-      const isTarget = targetCol && lower === targetCol;
+      const isIdentifier =
+        Boolean(f.is_identifier) ||
+        IDENTIFIER_HINTS.some(
+          (hint) => lower === hint || lower.endsWith("_id")
+        );
+      const isTarget =
+        Boolean(f.is_target) || Boolean(targetCol && lower === targetCol);
 
       if (isIdentifier || isTarget) {
         recommendedExcluded.push(f.name);
@@ -143,19 +147,35 @@ export function PreprocessingPage() {
     setSelectedConfigId(cfgId);
 
     const outlierParams = (cfg.outlier_strategy?.parameters ?? {}) as Record<string, unknown>;
+    const resolvedEncoding =
+      typeof cfg.categorical_encoding === "object" && cfg.categorical_encoding
+        ? cfg.categorical_encoding.method
+        : "ONE_HOT";
+    const resolvedScaling =
+      cfg.scaling?.method ??
+      (cfg.normalization_method === "NONE" ? "NONE" : "MIN_MAX");
+    const resolvedRange =
+      cfg.scaling?.feature_range ??
+      cfg.normalization_parameters?.feature_range ??
+      [0, 1];
     reset({
       name: `${cfg.name} (Copy)`,
       selected_features: cfg.selected_features ?? [],
       excluded_features: cfg.excluded_features ?? [],
       numeric_missing: cfg.missing_value_strategy?.numeric ?? "median",
       categorical_missing: cfg.missing_value_strategy?.categorical ?? "most_frequent",
-      outlier_method: cfg.outlier_strategy?.method ?? "NONE",
-      outlier_threshold: Number(outlierParams.threshold ?? outlierParams.multiplier ?? 1.5),
-      outlier_action: (outlierParams.action as "clip" | "remove") ?? "clip",
-      encoding_method: cfg.categorical_encoding?.method ?? "ONE_HOT",
-      scaling_method: cfg.scaling?.method ?? "MIN_MAX",
-      range_min: cfg.scaling?.feature_range?.[0] ?? 0,
-      range_max: cfg.scaling?.feature_range?.[1] ?? 1,
+      outlier_method: cfg.outlier_strategy?.method === "IQR" ? "IQR" : "NONE",
+      outlier_threshold: Number(
+        outlierParams.factor ?? outlierParams.threshold ?? outlierParams.multiplier ?? 1.5
+      ),
+      outlier_action:
+        (cfg.outlier_strategy?.action as "clip" | "remove") ??
+        (outlierParams.action as "clip" | "remove") ??
+        "clip",
+      encoding_method: resolvedEncoding === "ONE_HOT" ? "ONE_HOT" : "ONE_HOT",
+      scaling_method: resolvedScaling === "NONE" ? "NONE" : "MIN_MAX",
+      range_min: resolvedRange[0] ?? 0,
+      range_max: resolvedRange[1] ?? 1,
     });
   };
 
@@ -169,12 +189,12 @@ export function PreprocessingPage() {
     },
     outlier_strategy: {
       method: values.outlier_method,
+      action: values.outlier_action,
       parameters:
         values.outlier_method === "NONE"
           ? {}
           : {
-              threshold: values.outlier_threshold,
-              action: values.outlier_action,
+              factor: values.outlier_threshold,
             },
     },
     categorical_encoding: {
@@ -214,6 +234,21 @@ export function PreprocessingPage() {
     setActivePreprocessingRunId(run.preprocessing_run_id);
   };
 
+  const pcaRecommendedFeatures = useMemo(() => {
+    if (!features) return [];
+    return features.filter((f) => f.pca_recommended).map((f) => f.name);
+  }, [features]);
+
+  const applyPcaRecommendation = () => {
+    if (!features || pcaRecommendedFeatures.length === 0) return;
+    const nextExcluded = features
+      .map((f) => f.name)
+      .filter((name) => !pcaRecommendedFeatures.includes(name));
+    setValue("selected_features", pcaRecommendedFeatures, {
+      shouldValidate: true,
+    });
+    setValue("excluded_features", nextExcluded);
+  };
   const featureStats = useMemo(() => {
     const list = features ?? [];
     return {
@@ -364,25 +399,46 @@ export function PreprocessingPage() {
                       Exclude direct identifiers (e.g., CustomerID) and ground-truth target labels.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="rounded-md bg-brand-canvas px-2.5 py-1 font-semibold text-brand-navy">
                       Selected: {featureStats.selected}/{featureStats.total}
                     </span>
+                    {pcaRecommendedFeatures.length > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={applyPcaRecommendation}
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-brand-indigo" />
+                        <span>
+                          PCA Top 95% ({pcaRecommendedFeatures.length})
+                        </span>
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       onClick={() => {
                         if (!features) return;
-                        setValue(
-                          "selected_features",
-                          features.map((f) => f.name),
-                          { shouldValidate: true }
-                        );
-                        setValue("excluded_features", []);
+                        const nonIdTarget = features
+                          .filter((f) => !f.is_identifier && !f.is_target)
+                          .map((f) => f.name);
+                        const nextSel =
+                          nonIdTarget.length > 0
+                            ? nonIdTarget
+                            : features.map((f) => f.name);
+                        const nextExcl = features
+                          .map((f) => f.name)
+                          .filter((n) => !nextSel.includes(n));
+                        setValue("selected_features", nextSel, {
+                          shouldValidate: true,
+                        });
+                        setValue("excluded_features", nextExcl);
                       }}
                     >
-                      Select All
+                      Select All Features
                     </Button>
                   </div>
                 </div>
@@ -400,6 +456,7 @@ export function PreprocessingPage() {
                         <th className="w-12 px-4 py-2.5 font-semibold">Use</th>
                         <th className="px-4 py-2.5 font-semibold">Feature Name</th>
                         <th className="px-4 py-2.5 font-semibold">Detected Type</th>
+                        <th className="px-4 py-2.5 font-semibold">PCA Contribution</th>
                         <th className="px-4 py-2.5 font-semibold">Missing</th>
                         <th className="px-4 py-2.5 font-semibold">Unique</th>
                       </tr>
@@ -407,13 +464,13 @@ export function PreprocessingPage() {
                     <tbody className="divide-y divide-brand-mist/30 bg-white">
                       {isFeaturesLoading ? (
                         <tr>
-                          <td colSpan={5} className="px-4 py-8 text-center text-brand-indigo">
-                            Inspecting dataset columns...
+                          <td colSpan={6} className="px-4 py-8 text-center text-brand-indigo">
+                            Inspecting dataset columns & computing PCA feature contributions...
                           </td>
                         </tr>
                       ) : !features || features.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="px-4 py-8 text-center text-brand-indigo">
+                          <td colSpan={6} className="px-4 py-8 text-center text-brand-indigo">
                             No features available for this dataset.
                           </td>
                         </tr>
@@ -421,7 +478,9 @@ export function PreprocessingPage() {
                         features.map((feat) => {
                           const checked = selectedFeatures.includes(feat.name);
                           const isTarget =
+                            Boolean(feat.is_target) ||
                             dataset?.target_column?.toLowerCase() === feat.name.toLowerCase();
+                          const isId = Boolean(feat.is_identifier);
                           return (
                             <tr
                               key={feat.name}
@@ -445,6 +504,16 @@ export function PreprocessingPage() {
                                     TARGET
                                   </span>
                                 )}
+                                {isId && !isTarget && (
+                                  <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-700">
+                                    ID
+                                  </span>
+                                )}
+                                {feat.pca_recommended && (
+                                  <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-emerald-800">
+                                    PCA 95%
+                                  </span>
+                                )}
                               </td>
                               <td className="px-4 py-2.5">
                                 <span
@@ -456,6 +525,21 @@ export function PreprocessingPage() {
                                 >
                                   {feat.data_type}
                                 </span>
+                              </td>
+                              <td className="px-4 py-2.5 font-mono text-brand-navy">
+                                {feat.pca_importance !== null &&
+                                feat.pca_importance !== undefined ? (
+                                  <span>
+                                    {(feat.pca_importance * 100).toFixed(2)}%{" "}
+                                    {feat.pca_rank ? (
+                                      <span className="text-[10px] text-brand-indigo">
+                                        (#{feat.pca_rank})
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                ) : (
+                                  <span className="text-brand-indigo/60">—</span>
+                                )}
                               </td>
                               <td className="px-4 py-2.5 font-mono">
                                 {feat.missing_count > 0 ? (
@@ -516,6 +600,7 @@ export function PreprocessingPage() {
                       <option value="median">Median Imputation</option>
                       <option value="mean">Mean Imputation</option>
                       <option value="most_frequent">Most Frequent</option>
+                      <option value="constant">Constant (0)</option>
                       <option value="drop">Drop Rows with Missing</option>
                     </select>
                   </div>
@@ -547,7 +632,6 @@ export function PreprocessingPage() {
                     >
                       <option value="NONE">None (Keep Raw)</option>
                       <option value="IQR">IQR (Interquartile Range)</option>
-                      <option value="Z_SCORE">Z-Score</option>
                     </select>
                   </div>
 
@@ -591,8 +675,6 @@ export function PreprocessingPage() {
                       className="h-9 w-full rounded-lg border border-brand-mist bg-white px-3 text-xs text-brand-navy"
                     >
                       <option value="ONE_HOT">One-Hot Encoding</option>
-                      <option value="ORDINAL">Ordinal Encoding</option>
-                      <option value="NONE">None</option>
                     </select>
                   </div>
 
@@ -605,8 +687,6 @@ export function PreprocessingPage() {
                       className="h-9 w-full rounded-lg border border-brand-mist bg-white px-3 text-xs text-brand-navy"
                     >
                       <option value="MIN_MAX">Min-Max Scaler</option>
-                      <option value="STANDARD">Standard Scaler (Z-Score)</option>
-                      <option value="ROBUST">Robust Scaler</option>
                       <option value="NONE">None</option>
                     </select>
                   </div>

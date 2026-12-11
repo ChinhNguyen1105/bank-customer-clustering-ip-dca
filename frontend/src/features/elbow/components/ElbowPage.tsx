@@ -62,16 +62,18 @@ export function ElbowPage() {
   } = useForm<CreateElbowSearchFormValues>({
     resolver: zodResolver(createElbowSearchSchema),
     defaultValues: {
-      name: "Elbow Optimal K Search (K=2..8)",
+      name: "Elbow Optimal K Search (K=2..10)",
       dataset_id: activeDatasetId ?? "",
       preprocessing_run_id: activePreprocessingRunId ?? "",
       k_min: 2,
-      k_max: 8,
+      k_max: 10,
       step: 1,
-      t: 1.0,
-      tol: 0.0001,
-      max_iter: 300,
-      n_init: 5,
+      t: 10.0,
+      tol: 0.000001,
+      max_iter: 1000,
+      n_init: 3,
+      sample_size: 5000,
+      vns_init: true,
     },
   });
 
@@ -104,6 +106,8 @@ export function ElbowPage() {
         tol: values.tol,
         max_iter: values.max_iter,
         n_init: values.n_init,
+        sample_size: values.sample_size,
+        vns_init: values.vns_init,
       },
     });
     setActiveElbowId(created.elbow_search_id);
@@ -261,11 +265,11 @@ export function ElbowPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-brand-navy">
-                  Proximal (t)
+                  Penalty (t)
                 </label>
                 <input
                   type="number"
-                  step="0.01"
+                  step="any"
                   {...register("t", { valueAsNumber: true })}
                   className="h-9 w-full rounded-lg border border-brand-mist bg-white px-3 font-mono text-xs text-brand-navy"
                 />
@@ -277,7 +281,7 @@ export function ElbowPage() {
                 </label>
                 <input
                   type="number"
-                  step="0.00001"
+                  step="any"
                   {...register("tol", { valueAsNumber: true })}
                   className="h-9 w-full rounded-lg border border-brand-mist bg-white px-3 font-mono text-xs text-brand-navy"
                 />
@@ -303,6 +307,33 @@ export function ElbowPage() {
                   {...register("n_init", { valueAsNumber: true })}
                   className="h-9 w-full rounded-lg border border-brand-mist bg-white px-3 font-mono text-xs text-brand-navy"
                 />
+              </div>
+
+              <div className="col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-brand-navy">
+                  Max Sample Size (Subsampling Cap)
+                </label>
+                <input
+                  type="number"
+                  {...register("sample_size", { valueAsNumber: true })}
+                  className="h-9 w-full rounded-lg border border-brand-mist bg-white px-3 font-mono text-xs text-brand-navy"
+                />
+                {errors.sample_size && (
+                  <p className="mt-1 text-[10px] text-rose-600">
+                    {errors.sample_size.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="col-span-2 rounded-lg border border-brand-mist/50 bg-brand-canvas/40 px-3 py-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-brand-navy">
+                  <input
+                    type="checkbox"
+                    {...register("vns_init")}
+                    className="h-4 w-4 rounded border-brand-mist text-brand-navy"
+                  />
+                  <span>Enable VNS Initialization</span>
+                </label>
               </div>
             </div>
 

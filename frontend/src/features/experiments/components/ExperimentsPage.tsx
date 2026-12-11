@@ -66,13 +66,21 @@ export function ExperimentsPage() {
       name: "IP-DCA Customer Segmentation K=4",
       dataset_id: activeDatasetId ?? "",
       preprocessing_run_id: activePreprocessingRunId ?? "",
-      n_clusters: 4,
-      t: 1.0,
-      tol: 0.0001,
-      max_iter: 300,
+      n_clusters: selectedOptimalK ?? 4,
+      t: 10.0,
+      tol: 0.000001,
+      max_iter: 1000,
       n_init: 10,
+      vns_init: true,
+      random_state: 42,
     },
   });
+
+  useEffect(() => {
+    if (selectedOptimalK && selectedOptimalK >= 2) {
+      setValue("n_clusters", selectedOptimalK);
+    }
+  }, [selectedOptimalK, setValue]);
 
   useEffect(() => {
     if (activeDatasetId) setValue("dataset_id", activeDatasetId);
@@ -92,11 +100,13 @@ export function ExperimentsPage() {
       preprocessing_run_id: values.preprocessing_run_id?.trim() || null,
       algorithm_code: "IP_DCA",
       n_clusters: values.n_clusters,
+      random_state: values.random_state,
       parameters: {
         t: values.t,
         tol: values.tol,
         max_iter: values.max_iter,
         n_init: values.n_init,
+        vns_init: values.vns_init,
       },
     });
     setActiveExperimentId(created.experiment_id);
@@ -225,11 +235,11 @@ export function ExperimentsPage() {
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-brand-navy">
-                  Proximal (t) <span className="text-rose-500">*</span>
+                  Penalty (t) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="number"
-                  step="0.01"
+                  step="any"
                   {...register("t", { valueAsNumber: true })}
                   className="h-9 w-full rounded-lg border border-brand-mist bg-white px-3 font-mono text-xs text-brand-navy"
                 />
@@ -244,7 +254,7 @@ export function ExperimentsPage() {
                 </label>
                 <input
                   type="number"
-                  step="0.00001"
+                  step="any"
                   {...register("tol", { valueAsNumber: true })}
                   className="h-9 w-full rounded-lg border border-brand-mist bg-white px-3 font-mono text-xs text-brand-navy"
                 />
@@ -264,7 +274,7 @@ export function ExperimentsPage() {
                 />
               </div>
 
-              <div className="col-span-2">
+              <div>
                 <label className="mb-1 block text-xs font-semibold text-brand-navy">
                   Initializations (n_init)
                 </label>
@@ -273,6 +283,28 @@ export function ExperimentsPage() {
                   {...register("n_init", { valueAsNumber: true })}
                   className="h-9 w-full rounded-lg border border-brand-mist bg-white px-3 font-mono text-xs text-brand-navy"
                 />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-brand-navy">
+                  Random Seed
+                </label>
+                <input
+                  type="number"
+                  {...register("random_state", { valueAsNumber: true })}
+                  className="h-9 w-full rounded-lg border border-brand-mist bg-white px-3 font-mono text-xs text-brand-navy"
+                />
+              </div>
+
+              <div className="col-span-2 rounded-lg border border-brand-mist/50 bg-brand-canvas/40 px-3 py-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-brand-navy">
+                  <input
+                    type="checkbox"
+                    {...register("vns_init")}
+                    className="h-4 w-4 rounded border-brand-mist text-brand-navy"
+                  />
+                  <span>Enable VNS Initialization after K-Means++ (UC09)</span>
+                </label>
               </div>
             </div>
 

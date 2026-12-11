@@ -7,24 +7,49 @@ export interface DatasetFeature {
   missing_count: number;
   unique_count: number;
   is_numeric: boolean;
+  is_identifier?: boolean;
+  is_target?: boolean;
+  pca_rank?: number | null;
+  pca_importance?: number | null;
+  pca_cumulative_importance?: number | null;
+  pca_recommended?: boolean;
+}
+
+export interface FeatureRankingItem {
+  rank: number;
+  feature_name: string;
+  importance: number;
+  cumulative_importance: number;
+  recommended: boolean;
+}
+
+export interface FeatureRankingResponse {
+  dataset_id: string;
+  variance_threshold: number;
+  total_candidate_features: number;
+  recommended_count: number;
+  recommended_features: string[];
+  excluded_columns: string[];
+  ranking: FeatureRankingItem[];
 }
 
 export interface MissingValueStrategy {
-  numeric: "mean" | "median" | "most_frequent" | "drop";
+  numeric: "mean" | "median" | "most_frequent" | "drop" | "constant";
   categorical: "most_frequent" | "constant" | "drop";
 }
 
 export interface OutlierStrategy {
-  method: "NONE" | "IQR" | "Z_SCORE";
+  method: "NONE" | "IQR";
+  action?: "clip" | "remove";
   parameters: Record<string, unknown>;
 }
 
 export interface CategoricalEncodingConfig {
-  method: "ONE_HOT" | "ORDINAL" | "NONE";
+  method: "ONE_HOT";
 }
 
 export interface ScalingConfig {
-  method: "MIN_MAX" | "STANDARD" | "ROBUST" | "NONE";
+  method: "MIN_MAX" | "NONE";
   feature_range?: [number, number];
 }
 
@@ -42,11 +67,14 @@ export interface PreprocessingConfig extends CreatePreprocessingConfigPayload {
   preprocessing_config_id?: string;
   id?: string;
   dataset_id: string;
+  normalization_method?: string;
+  normalization_parameters?: { feature_range?: [number, number] } | null;
   created_at?: string;
 }
 
 export interface PreprocessingRun {
   preprocessing_run_id: string;
+  run_id?: string;
   dataset_id?: string;
   preprocessing_config_id?: string;
   status: TaskStatus;

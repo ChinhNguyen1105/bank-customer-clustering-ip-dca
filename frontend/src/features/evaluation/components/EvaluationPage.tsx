@@ -69,24 +69,22 @@ export function EvaluationPage() {
     evalMetrics?.davies_bouldin_index ??
     evalMetrics?.metrics?.davies_bouldin_index ??
     null;
-  const calinski =
-    evalMetrics?.calinski_harabasz_index ??
-    evalMetrics?.metrics?.calinski_harabasz_index ??
-    null;
   const msscVal =
     evalMetrics?.mssc ??
+    evalMetrics?.metrics?.mssc ??
     expResults?.mssc ??
     expResults?.best_objective ??
     null;
+  const hardMsscVal =
+    evalMetrics?.hard_mssc ??
+    evalMetrics?.metrics?.hard_mssc ??
+    expResults?.hard_mssc ??
+    null;
   const ariVal =
+    evalMetrics?.metrics?.ari_score ??
     evalMetrics?.adjusted_rand_index ??
     evalMetrics?.ari ??
     evalMetrics?.metrics?.adjusted_rand_index ??
-    null;
-  const nmiVal =
-    evalMetrics?.normalized_mutual_info ??
-    evalMetrics?.nmi ??
-    evalMetrics?.metrics?.normalized_mutual_info ??
     null;
 
   return (
@@ -135,7 +133,17 @@ export function EvaluationPage() {
                 size="sm"
                 disabled={runEvalMutation.isPending}
                 onClick={() =>
-                  runEvalMutation.mutate({ include_external: true })
+                  runEvalMutation.mutate({
+                    metrics: [
+                      "SILHOUETTE",
+                      "ARI",
+                      "MSSC",
+                      "HARD_MSSC",
+                      "DAVIES_BOULDIN",
+                    ],
+                    sample_size: 2000,
+                    random_state: 42,
+                  })
                 }
               >
                 <Calculator className="h-4 w-4" />
@@ -179,12 +187,24 @@ export function EvaluationPage() {
             <div className="flex flex-col justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 sm:flex-row sm:items-center">
               <span>
                 No evaluation report generated for <strong>{activeExperimentId}</strong> yet. Click{" "}
-                <strong>Compute / Refresh Metrics</strong> to calculate Silhouette, Davies-Bouldin, and Calinski-Harabasz indices.
+                <strong>Compute / Refresh Metrics</strong> to calculate Silhouette, Davies-Bouldin, Soft/Hard MSSC, and ARI indices.
               </span>
               <Button
                 size="sm"
                 disabled={runEvalMutation.isPending}
-                onClick={() => runEvalMutation.mutate({ include_external: true })}
+                onClick={() =>
+                  runEvalMutation.mutate({
+                    metrics: [
+                      "SILHOUETTE",
+                      "ARI",
+                      "MSSC",
+                      "HARD_MSSC",
+                      "DAVIES_BOULDIN",
+                    ],
+                    sample_size: 2000,
+                    random_state: 42,
+                  })
+                }
               >
                 <Calculator className="h-3.5 w-3.5" />
                 <span>{runEvalMutation.isPending ? "Computing..." : "Compute Now"}</span>
@@ -222,41 +242,41 @@ export function EvaluationPage() {
 
             <Card className="space-y-1.5">
               <div className="flex items-center justify-between text-xs text-brand-indigo">
-                <span>Calinski-Harabasz (UC19)</span>
-                <Award className="h-4 w-4 text-brand-navy" />
-              </div>
-              <p className="font-mono text-2xl font-bold text-brand-navy">
-                {evalLoading ? "..." : formatNumber(calinski, 2)}
-              </p>
-              <p className="text-[11px] text-brand-navy/70">
-                Higher = stronger between-cluster dispersion ratio
-              </p>
-            </Card>
-
-            <Card className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-brand-indigo">
-                <span>MSSC / Inertia (UC20)</span>
+                <span>Soft MSSC Objective (UC20)</span>
                 <CheckCircle2 className="h-4 w-4 text-brand-navy" />
               </div>
               <p className="font-mono text-2xl font-bold text-brand-navy">
                 {formatNumber(msscVal, 4)}
               </p>
               <p className="text-[11px] text-brand-navy/70">
-                Minimized sum-of-squares objective by IP-DCA
+                Soft simplex sum-of-squares F(U, V) optimized by IP-DCA
+              </p>
+            </Card>
+
+            <Card className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-brand-indigo">
+                <span>Hard MSSC / Inertia (UC20)</span>
+                <Award className="h-4 w-4 text-brand-navy" />
+              </div>
+              <p className="font-mono text-2xl font-bold text-brand-navy">
+                {evalLoading ? "..." : formatNumber(hardMsscVal, 4)}
+              </p>
+              <p className="text-[11px] text-brand-navy/70">
+                Hard-label sum-of-squares around arithmetic-mean centroids
               </p>
             </Card>
           </div>
 
-          {/* External Ground-Truth Validation Banner (UC21) */}
-          {(ariVal !== null || nmiVal !== null) && (
+          {/* External Ground-Truth Validation Banner (UC19) */}
+          {ariVal !== null && ariVal !== undefined && (
             <Card className="border-emerald-200 bg-emerald-50/50">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                    External Ground-Truth Alignment (UC21)
+                    External Ground-Truth Alignment (UC19)
                   </span>
                   <p className="mt-0.5 text-xs text-emerald-900">
-                    Dataset contains ground-truth target labels; external agreement indices are computed below.
+                    Dataset contains ground-truth target labels; Adjusted Rand Index (ARI) agreement is computed below.
                   </p>
                 </div>
                 <div className="flex items-center gap-6">
@@ -266,14 +286,6 @@ export function EvaluationPage() {
                     </span>
                     <p className="font-mono text-lg font-bold text-emerald-950">
                       {formatNumber(ariVal, 4)}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-[11px] font-medium text-emerald-700">
-                      Normalized Mutual Info (NMI)
-                    </span>
-                    <p className="font-mono text-lg font-bold text-emerald-950">
-                      {formatNumber(nmiVal, 4)}
                     </p>
                   </div>
                 </div>

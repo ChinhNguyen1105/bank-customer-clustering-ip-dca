@@ -35,7 +35,7 @@ The API Contract defines the communication rules between the Frontend and Backen
 This document is constructed based on three components:
 1. **Use Case Specification:** UC01–UC61.
 2. **Database Schema:** Database design consisting of 21 tables.
-3. **Service Contract and Core:** Processing modules for Dataset, Preprocessing, IP-DCA, Elbow Search, and Evaluation.
+3. **Service Contract and Core (`app/algorithms/`):** Processing modules for Dataset & Preprocessing (`benchmark_data.py`), PCA Feature Ranking (`feature_selection.py`), Clustering Models (`model/dca.py`, `model/kmeans.py`, `model/fcm.py`), Elbow Search (`elbow_dca.py`), Evaluation (`evaluate_dca.py`), and Multi-Algorithm Comparison (`compare.py`).
 
 ### 1.2. System Scope
 The system provides 12 functional groups:
@@ -496,6 +496,8 @@ Allows updating descriptive metadata and target label information of a Dataset. 
 ### 5.1. Get Dataset Features
 `GET /api/ip-dca/datasets/{dataset_id}/features`
 
+Returns dataset feature metadata enriched with identifier/target flags and variance-weighted PCA feature contribution scores computed via `app/algorithms/feature_selection.py`.
+
 **Response:**
 ```json
 {
@@ -506,23 +508,72 @@ Allows updating descriptive metadata and target label information of a Dataset. 
       "data_type": "numeric",
       "missing_count": 0,
       "unique_count": 60,
-      "is_numeric": true
+      "is_numeric": true,
+      "is_identifier": false,
+      "is_target": false,
+      "pca_rank": 1,
+      "pca_importance": 0.42,
+      "pca_cumulative_importance": 0.42,
+      "pca_recommended": true
     },
     {
       "name": "balance",
       "data_type": "numeric",
       "missing_count": 10,
       "unique_count": 5000,
-      "is_numeric": true
+      "is_numeric": true,
+      "is_identifier": false,
+      "is_target": false,
+      "pca_rank": 2,
+      "pca_importance": 0.35,
+      "pca_cumulative_importance": 0.77,
+      "pca_recommended": true
     },
     {
       "name": "job",
       "data_type": "categorical",
       "missing_count": 5,
       "unique_count": 12,
-      "is_numeric": false
+      "is_numeric": false,
+      "is_identifier": false,
+      "is_target": false,
+      "pca_rank": 3,
+      "pca_importance": 0.23,
+      "pca_cumulative_importance": 1.0,
+      "pca_recommended": true
     }
   ]
+}
+```
+
+### 5.1.1. Rank Dataset Features by PCA Contribution
+`GET /api/ip-dca/datasets/{dataset_id}/feature-ranking`
+
+**Query Parameters:**
+- `variance_threshold` *(Float, optional, default `0.95`)*: Cumulative PCA contribution threshold used to flag `recommended_features`.
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "dataset_id": "ds_001",
+    "variance_threshold": 0.95,
+    "recommended_features": [
+      "age",
+      "balance",
+      "job"
+    ],
+    "rankings": [
+      {
+        "rank": 1,
+        "feature_name": "age",
+        "importance": 0.42,
+        "cumulative_importance": 0.42,
+        "recommended": true
+      }
+    ]
+  }
 }
 ```
 
@@ -588,6 +639,9 @@ The request body follows the same structure as the creation endpoint.
 
 ### 5.6. Execute Preprocessing
 `POST /api/ip-dca/datasets/{dataset_id}/preprocessing-runs`
+
+### 5.6.1. List Preprocessing Runs for Dataset
+`GET /api/ip-dca/datasets/{dataset_id}/preprocessing-runs`
 
 **Request:**
 ```json
@@ -694,7 +748,9 @@ The actual list must reflect algorithms registered and supported by the Backend.
 ### 6.5. Get Algorithm Parameters
 `GET /api/ip-dca/algorithms/{algorithm_code}/parameters`
 
-**Example Response:**
+Supported `algorithm_code` values in `app/algorithms/model/` are `IP_DCA` (`model/dca.py`), `KMEANS` (`model/kmeans.py`), and `FCM` (`model/fcm.py`).
+
+**Example Response (`IP_DCA`):**
 ```json
 {
   "success": true,
@@ -705,39 +761,46 @@ The actual list must reflect algorithms registered and supported by the Backend.
         "name": "n_clusters",
         "type": "integer",
         "required": true,
+        "min": 2,
         "description": "Number of clusters"
       },
       {
         "name": "t",
         "type": "number",
-        "required": true,
-        "description": "Algorithm parameter"
+        "required": false,
+        "default": 10.0,
+        "description": "Proximal step parameter (t > 0)"
       },
       {
         "name": "max_iter",
-        "type": "integer"
+        "type": "integer",
+        "default": 1000
       },
       {
         "name": "tol",
-        "type": "number"
+        "type": "number",
+        "default": 0.000001
       },
       {
         "name": "random_state",
-        "type": "integer"
+        "type": "integer",
+        "default": 42
       },
       {
         "name": "n_init",
-        "type": "integer"
+        "type": "integer",
+        "default": 10
       },
       {
         "name": "vns_init",
-        "type": "boolean"
+        "type": "boolean",
+        "default": true
       }
     ]
   }
 }
 ```
-Default values and parameter domains must stay synchronized with the actual core implementation.
+Default values and parameter domains (including `fuzziness` > 1.0, default `2.0` for `FCM`) must stay synchronized with the actual core implementations in `app/algorithms/model/`.
 
 ---
 
@@ -1007,12 +1070,14 @@ Deleting a running Experiment is prohibited. Deletion of associated artifacts mu
     "k_min": 2,
     "k_max": 10,
     "step": 1,
-    "n_init": 5,
+    "t": 10.0,
+    "tol": 0.000001,
+    "n_init": 3,
     "max_iter": 1000,
     "random_state": 42,
-    "vns_init": false,
+    "vns_init": true,
     "sample_size": 5000,
-    "objective_code": "SOFT_MSSC"
+    "objective_code": "HARD_MSSC"
   }
 }
 ```
@@ -1169,7 +1234,7 @@ Deleting a running Experiment is prohibited. Deletion of associated artifacts mu
     {
       "algorithm_code": "FCM",
       "name": "Fuzzy C-Means",
-      "supported": false
+      "supported": true
     },
     {
       "algorithm_code": "HIERARCHICAL",
@@ -1207,15 +1272,30 @@ The `supported` flag must be retrieved from algorithms registered in the Backend
       "algorithm_code": "KMEANS",
       "parameters": {
         "n_clusters": 4,
+        "max_iter": 1000,
+        "tol": 0.000001,
         "random_state": 42,
-        "n_init": 5
+        "n_init": 10
+      }
+    },
+    {
+      "algorithm_code": "FCM",
+      "parameters": {
+        "n_clusters": 4,
+        "fuzziness": 2.0,
+        "max_iter": 1000,
+        "tol": 0.000001,
+        "random_state": 42,
+        "n_init": 10
       }
     }
   ],
   "evaluation_metrics": [
     "SILHOUETTE",
     "DAVIES_BOULDIN",
-    "MSSC"
+    "MSSC",
+    "ARI",
+    "RUNTIME"
   ]
 }
 ```
@@ -1257,18 +1337,35 @@ The `supported` flag must be retrieved from algorithms registered in the Backend
       {
         "algorithm_code": "IP_DCA",
         "n_clusters": 4,
+        "clusters_found": 4,
+        "iterations": 250,
         "silhouette_score": 0.61,
         "davies_bouldin_index": 0.72,
         "mssc": 1250.45,
+        "ari": null,
         "runtime_seconds": 12.45
       },
       {
         "algorithm_code": "KMEANS",
         "n_clusters": 4,
+        "clusters_found": 4,
+        "iterations": 18,
         "silhouette_score": 0.55,
         "davies_bouldin_index": 0.83,
         "mssc": 1380.25,
-        "runtime_seconds": 4.25
+        "ari": null,
+        "runtime_seconds": 0.42
+      },
+      {
+        "algorithm_code": "FCM",
+        "n_clusters": 4,
+        "clusters_found": 4,
+        "iterations": 44,
+        "silhouette_score": 0.57,
+        "davies_bouldin_index": 0.79,
+        "mssc": 1310.12,
+        "ari": null,
+        "runtime_seconds": 1.15
       }
     ]
   }
@@ -1478,10 +1575,11 @@ Metrics are computed from clustering results and their corresponding input datas
     "SILHOUETTE",
     "ARI",
     "MSSC",
+    "HARD_MSSC",
     "DAVIES_BOULDIN"
   ],
   "target_column": null,
-  "sample_size": 5000,
+  "sample_size": 2000,
   "random_state": 42
 }
 ```
@@ -1496,9 +1594,10 @@ Metrics are computed from clustering results and their corresponding input datas
       "silhouette_score": 0.61,
       "ari_score": null,
       "mssc": 1250.45,
+      "hard_mssc": 1260.32,
       "davies_bouldin_index": 0.72
     },
-    "evaluated_samples": 5000
+    "evaluated_samples": 2000
   }
 }
 ```
@@ -1577,7 +1676,7 @@ Metrics are computed from clustering results and their corresponding input datas
   }
 }
 ```
-DBI must be added to the evaluation module if not yet implemented in the core module.
+Davies-Bouldin Index is evaluated over the full feature matrix `X`, consistent with `app/algorithms/evaluate_dca.py` and `app/algorithms/compare.py`, whereas Silhouette Score uses cluster-preserving subsampling (`sample_indices_preserving_clusters()`, default `2000` samples).
 
 ---
 
@@ -2297,7 +2396,7 @@ Execution workflows must apply appropriate database transactions for metadata op
 | `UC34` | View Objective Function | `GET /algorithms/{code}/objective-function` |
 | `UC35` | View Algorithm Update Process | `GET /algorithms/{code}/update-process` |
 | `UC36` | View Algorithm Parameters | `GET /algorithms/{code}/parameters` |
-| `UC37` | Select Customer Features | `GET /datasets/{id}/features`, `POST /preprocessing-configs` |
+| `UC37` | Select Customer Features | `GET /datasets/{id}/features`, `GET /datasets/{id}/feature-ranking`, `POST /preprocessing-configs` |
 | `UC38` | Handle Missing Values | `POST /preprocessing-configs` |
 | `UC39` | Handle Outliers | `POST /preprocessing-configs` |
 | `UC40` | Encode Categorical Features | `POST /preprocessing-configs` |
@@ -2376,17 +2475,19 @@ Execution workflows must apply appropriate database transactions for metadata op
 ## 20. Alignment Between API Contract and Current Core
 This table distinguishes capabilities already present in the inspected core modules from functionalities that must be added. It does not assert whether all Repository layers have been implemented yet.
 
-| Module | Existing Core Capabilities | API/Logic to Add |
+| Module | Existing Core Capabilities (`app/algorithms/`) | API/Logic Provided by Backend Services |
 | :--- | :--- | :--- |
-| `benchmark_data.py` | CSV reading, missing value handling, OneHotEncoder, MinMaxScaler | Full feature selection, outlier handling, saving fitted preprocessing pipelines, post-processing preview |
-| `dca.py` | IP-DCA, MSSC, hard MSSC, penalty, initialization, `n_init`, VNS, progress callback | Cancellation support, persistent execution states, full per-initialization history logging |
-| `elbow_dca.py` | Elbow Search, multi-K execution, recording objective, runtime, and iterations, K estimation | State management, task cancellation, persisting history and artifacts via API |
-| `evaluate_dca.py` | Silhouette, ARI (when labeled), PCA, predicted-vs-true visualization, CSV export | Davies-Bouldin Index, full MSSC/objective persistence, cluster summaries, extended exports |
-| `Comparison` | Not confirmed in inspected modules | Implement algorithm comparison orchestration |
-| `Sensitivity Analysis` | Not confirmed in inspected modules | Implement multi-configuration execution and result persistence |
-| `Cluster Profiles` | Not confirmed in inspected modules | Compute statistics, interpretations, and recommendations |
-| `Privacy` | Not confirmed in inspected modules | Sensitive feature validation, anonymization, and retention enforcement |
-| `Experiment Management` | Not fully confirmed in inspected modules | Full CRUD, history tracking, result persistence, and artifact management |
+| `benchmark_data.py` | CSV reading (`load_csv_file`, `load_csv_file_with_feature_names`), identifier/missing detection (`_is_identifier_column`, `_is_missing`), OneHotEncoder, SimpleImputer, MinMaxScaler, cluster-preserving subsampling (`sample_indices_preserving_clusters`) | Upload validation, outlier handling (IQR), saving fitted preprocessing pipelines, post-processing preview, row-mapping persistence |
+| `feature_selection.py` | Variance-weighted PCA loading ranking (`rank_features_by_pca`, `rank_feature_groups_by_pca`, `apply_feature_subset`) | Enriched `/datasets/{id}/features` and `/datasets/{id}/feature-ranking` endpoints |
+| `model/dca.py` | `ip_dca()`, soft/hard MSSC, penalty, K-Means++ & VNS initialization, `n_init`, progress & initialization callbacks | Cancellation support, persistent execution states, per-initialization history logging |
+| `model/kmeans.py` & `model/fcm.py` | Custom NumPy `kmeans()` (K-Means++ + Lloyd updates) and `fuzzy_c_means()` (Bezdek soft memberships with `fuzziness`) | Algorithm documentation and multi-initialization comparison integration |
+| `elbow_dca.py` | `run_elbow_search()`, `estimate_elbow_k()`, `save_elbow_plot()` across `hard_mssc`, `soft_mssc`, and `penalized_objective` | State management, task cancellation, persisting history and chart artifacts via API |
+| `evaluate_dca.py` | Full-dataset Davies-Bouldin Index, cluster-preserving sampled Silhouette Score, ARI (when labeled), PCA plot generation (`save_pca_plot`), CSV export | Persistent `experiment_metrics`, ground-truth label resolution via `row_mapping.json`, JSON evaluation reports |
+| `compare.py` | Multi-init `IP-DCA` vs `K-Means` vs `Fuzzy C-Means` benchmarking (`run_kmeans_multi_init`, `run_fcm_multi_init`, `score_clustering`) | Asynchronous `AlgorithmComparisonService` persistence, filtering, and REST endpoints |
+| `Sensitivity Analysis` | Leverages `ip_dca()` and `score_clustering()` | Multi-configuration sweep execution, initialization comparisons, and chart endpoints |
+| `Cluster Profiles` | Consumes persisted `labels.npy`, `centers`, and dataset rows | Descriptive statistics, interpretations, recommendations, and report exports |
+| `Privacy` | Complements `_is_identifier_column()` with governance rules | Sensitive feature validation, anonymization (`MASK`/`HASH`/`DROP`/`GENERALIZE`), and retention policies |
+| `Experiment Management` | Consumes outputs from `model/dca.py`, `evaluate_dca.py`, and `compare.py` | Full CRUD, history tracking, cross-experiment comparison, and artifact management |
 
 > **Principle:** The API Contract is the target system specification. Never assume an endpoint is ready merely because its underlying algorithm exists in the core module.
 

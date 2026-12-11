@@ -32,4 +32,4 @@ def test_comparison_requires_unique_algorithms():
 def test_registry_marks_only_implemented_algorithms_supported():
     rows = AlgorithmComparisonService(None).algorithms()
     supported = {row["algorithm_code"] for row in rows if row["supported"]}
-    assert supported == {"IP_DCA", "KMEANS"}
+    assert supported == {"IP_DCA", "KMEANS", "FCM"}

@@ -49,9 +49,15 @@ export function useDeletePreprocessingConfig(datasetId: string) {
 }
 
 export function useExecutePreprocessingRun(datasetId: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (preprocessingConfigId: string) =>
       preprocessingApi.executeRun(datasetId, preprocessingConfigId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["preprocessing", "runs", datasetId],
+      });
+    },
   });
 }
 
@@ -59,12 +65,20 @@ export function usePreprocessingRunPolling(
   runId: string | null,
   onComplete?: (run: PreprocessingRun) => void
 ) {
+  const queryClient = useQueryClient();
   return useTaskPolling<PreprocessingRun>({
     queryKey: queryKeys.preprocessing.run(runId ?? ""),
     fetcher: () => preprocessingApi.getRunStatus(runId!),
     enabled: Boolean(runId),
     intervalMs: 1500,
-    onComplete,
+    onComplete: (run) => {
+      if (run?.dataset_id) {
+        queryClient.invalidateQueries({
+          queryKey: ["preprocessing", "runs", run.dataset_id],
+        });
+      }
+      onComplete?.(run);
+    },
   });
 }
 
@@ -82,34 +96,17 @@ export function usePreprocessedPreview(
     enabled: Boolean(runId) && enabled,
   });
 }
+
 export function usePreprocessingRuns(datasetId: string) {
   return useQuery({
     queryKey: ["preprocessing", "runs", datasetId] as const,
     queryFn: async () => {
-      const normalizedMap = new Map<
-        string,
-        { run_id: string; status: string; output_rows: number | null }
-      >();
-
-      try {
-        const expRes = await http.getPaginated<Record<string, unknown>>("/experiments", {
-          params: { dataset_id: datasetId, page: 1, page_size: 50 },
-        });
-        for (const exp of expRes.data ?? []) {
-          const runId = String(exp.preprocessing_run_id ?? "").trim();
-          if (runId && !normalizedMap.has(runId)) {
-            normalizedMap.set(runId, {
-              run_id: runId,
-              status: "COMPLETED",
-              output_rows: null,
-            });
-          }
-        }
-      } catch {
-        // Ignore
-      }
-
-      return Array.from(normalizedMap.values());
+      const runs = await preprocessingApi.getRunsByDataset(datasetId);
+      return (runs ?? []).map((r) => ({
+        ...r,
+        run_id: r.run_id ?? r.preprocessing_run_id,
+        preprocessing_run_id: r.preprocessing_run_id ?? r.run_id ?? "",
+      }));
     },
     enabled: Boolean(datasetId),
     retry: false,

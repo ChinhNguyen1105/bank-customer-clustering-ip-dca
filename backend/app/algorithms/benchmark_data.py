@@ -20,6 +20,23 @@ def load_csv_file(
     include_target: bool = True,
 ) -> tuple[np.ndarray, np.ndarray | None]:
     """Load and preprocess a local CSV dataset."""
+    features, labels, _, _ = load_csv_file_with_feature_names(
+        path,
+        target_column=target_column,
+        has_header=has_header,
+        include_target=include_target,
+    )
+    return features, labels
+
+
+def load_csv_file_with_feature_names(
+    path: Path,
+    *,
+    target_column: str | None = None,
+    has_header: bool | None = None,
+    include_target: bool = True,
+) -> tuple[np.ndarray, np.ndarray | None, list[str], list[int]]:
+    """Load a CSV dataset with original names and source-column indices."""
     content = path.read_text(encoding="utf-8-sig")
     return _parse_csv_content(
         content,
@@ -29,13 +46,45 @@ def load_csv_file(
     )
 
 
+def sample_indices_preserving_clusters(
+    labels: np.ndarray,
+    sample_size: int,
+    random_state: int,
+) -> np.ndarray | None:
+    """Choose a reproducible sample that includes every cluster if possible."""
+    _, cluster_ids = np.unique(labels, return_inverse=True)
+    cluster_count = int(cluster_ids.max()) + 1
+    if cluster_count > sample_size:
+        return None
+
+    rng = np.random.default_rng(random_state)
+    sample_indices = rng.choice(len(labels), size=sample_size, replace=False)
+    sampled_cluster_ids = cluster_ids[sample_indices]
+    sampled_counts = np.bincount(sampled_cluster_ids, minlength=cluster_count)
+
+    for cluster_id in np.flatnonzero(sampled_counts == 0):
+        replaceable_positions = np.flatnonzero(
+            sampled_counts[sampled_cluster_ids] > 1
+        )
+        replace_position = int(rng.choice(replaceable_positions))
+        previous_cluster_id = sampled_cluster_ids[replace_position]
+        sampled_cluster_ids[replace_position] = cluster_id
+        sample_indices[replace_position] = rng.choice(
+            np.flatnonzero(cluster_ids == cluster_id)
+        )
+        sampled_counts[cluster_id] += 1
+        sampled_counts[previous_cluster_id] -= 1
+
+    return sample_indices
+
+
 def _parse_csv_content(
     content: str,
     *,
     target_column: str | None,
     has_header: bool | None,
     include_target: bool,
-) -> tuple[np.ndarray, np.ndarray | None]:
+) -> tuple[np.ndarray, np.ndarray | None, list[str], list[int]]:
     try:
         dialect = csv.Sniffer().sniff(content[:8192], delimiters=",;\t|")
     except csv.Error:
@@ -151,12 +200,31 @@ def _parse_csv_content(
             )
         )
 
-    features = ColumnTransformer(transformers, remainder="drop").fit_transform(
-        raw_features
-    )
+    preprocessor = ColumnTransformer(transformers, remainder="drop")
+    features = preprocessor.fit_transform(raw_features)
+    transformed_feature_names = [
+        column_names[feature_indices[index]]
+        for index in numeric_columns
+    ]
+    transformed_feature_groups = [
+        feature_indices[index]
+        for index in numeric_columns
+    ]
+    if categorical_columns:
+        encoder = preprocessor.named_transformers_["categorical"].named_steps[
+            "onehotencoder"
+        ]
+        for index, categories in zip(categorical_columns, encoder.categories_):
+            source_column = feature_indices[index]
+            source_name = column_names[source_column]
+            transformed_feature_names.extend([source_name] * len(categories))
+            transformed_feature_groups.extend([source_column] * len(categories))
+
     return (
         MinMaxScaler().fit_transform(features),
         np.asarray(labels) if labels is not None else None,
+        transformed_feature_names,
+        transformed_feature_groups,
     )
 
 

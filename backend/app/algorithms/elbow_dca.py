@@ -1,15 +1,22 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import argparse
 import csv
+import sys
 import time
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from app.algorithms.ip_dca.benchmark_data import load_csv_file
-from app.algorithms.ip_dca.dca import ip_dca
+try:
+    from .benchmark_data import load_csv_file, load_csv_file_with_feature_names
+    from .feature_selection import apply_feature_subset, prompt_for_feature_subset
+    from .model.dca import ip_dca
+except ImportError:
+    from benchmark_data import load_csv_file, load_csv_file_with_feature_names
+    from feature_selection import apply_feature_subset, prompt_for_feature_subset
+    from model.dca import ip_dca
 
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -59,6 +66,7 @@ def run_elbow_search(
     tol: float = 1e-6,
     random_state: int = 42,
     vns_init: bool = True,
+    feature_indices: np.ndarray | None = None,
 ) -> tuple[list[dict[str, Any]], int | None]:
     features, _ = load_csv_file(
         dataset_path,
@@ -66,6 +74,7 @@ def run_elbow_search(
         has_header=has_header,
         include_target=include_target,
     )
+    features = apply_feature_subset(features, feature_indices)
     if min_k < 2:
         raise ValueError("min_k must be at least 2")
     if max_k < min_k + 2:
@@ -158,6 +167,8 @@ def save_elbow_plot(
     *,
     title: str,
 ) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     cluster_counts = [result["k"] for result in results]
@@ -250,6 +261,25 @@ def main() -> None:
         parser.error("--tol must be non-negative")
 
     dataset_path = next(path for path in dataset_paths if path.stem == args.dataset)
+    feature_indices = None
+    if sys.stdin.isatty():
+        (
+            features,
+            _,
+            feature_names,
+            feature_groups,
+        ) = load_csv_file_with_feature_names(
+            dataset_path,
+            target_column=args.target_column,
+            has_header=False if args.no_header else None,
+            include_target=not args.no_target,
+        )
+        feature_indices = prompt_for_feature_subset(
+            features,
+            feature_names,
+            feature_groups=feature_groups,
+        )
+
     results, elbow_k = run_elbow_search(
         dataset_path,
         min_k=args.min_k,
@@ -264,6 +294,7 @@ def main() -> None:
         tol=args.tol,
         random_state=args.random_state,
         vns_init=not args.no_vns,
+        feature_indices=feature_indices,
     )
 
     output_path = args.output or RESULTS_DIR / f"{args.dataset}_elbow.csv"
@@ -282,4 +313,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

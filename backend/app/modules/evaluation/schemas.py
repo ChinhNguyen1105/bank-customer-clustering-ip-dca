@@ -4,9 +4,9 @@ from pydantic import BaseModel, Field, field_validator
 MetricCode = Literal["SILHOUETTE", "ARI", "MSSC", "HARD_MSSC", "DAVIES_BOULDIN"]
 
 class EvaluationRequest(BaseModel):
-    metrics: list[MetricCode] = Field(default_factory=lambda: ["SILHOUETTE", "ARI", "MSSC", "DAVIES_BOULDIN"], min_length=1)
+    metrics: list[MetricCode] = Field(default_factory=lambda: ["SILHOUETTE", "ARI", "MSSC", "HARD_MSSC", "DAVIES_BOULDIN"], min_length=1)
     target_column: str | None = Field(default=None, max_length=255)
-    sample_size: int | None = Field(default=5000, ge=2)
+    sample_size: int | None = Field(default=2000, ge=2)
     random_state: int = 42
 
     @field_validator("metrics")

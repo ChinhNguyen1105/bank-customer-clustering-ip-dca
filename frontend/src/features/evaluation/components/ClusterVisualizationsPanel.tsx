@@ -574,8 +574,15 @@ export function ClusterVisualizationsPanel({
                         row.record_number ?? (page - 1) * pageSize + idx + 1;
                       const rowIdx =
                         row.row_index ?? (page - 1) * pageSize + idx;
-                      const membershipVal =
+                      const rawMembership =
                         row.membership ?? row.membership_probability ?? null;
+                      const formattedMembership = Array.isArray(rawMembership)
+                        ? `[${rawMembership
+                            .map((v) => Number(v).toFixed(3))
+                            .join(", ")}]`
+                        : rawMembership !== undefined && rawMembership !== null
+                        ? formatNumber(Number(rawMembership), 4)
+                        : "—";
 
                       return (
                         <tr key={recNum} className="hover:bg-brand-canvas/40">
@@ -597,9 +604,7 @@ export function ClusterVisualizationsPanel({
                             </span>
                           </td>
                           <td className="px-4 py-2 font-mono text-brand-navy">
-                            {membershipVal !== undefined && membershipVal !== null
-                              ? formatNumber(membershipVal, 4)
-                              : "—"}
+                            {formattedMembership}
                           </td>
                           <td className="px-4 py-2 font-mono text-brand-navy">
                             {row.confidence !== undefined && row.confidence !== null

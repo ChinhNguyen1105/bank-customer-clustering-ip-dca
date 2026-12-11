@@ -1,7 +1,7 @@
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-ComparisonMetric = Literal["SILHOUETTE", "DAVIES_BOULDIN", "MSSC"]
+ComparisonMetric = Literal["SILHOUETTE", "DAVIES_BOULDIN", "MSSC", "ARI"]
 
 class AlgorithmConfiguration(BaseModel):
     algorithm_code: str = Field(min_length=2, max_length=50)
@@ -17,7 +17,10 @@ class AlgorithmComparisonCreate(BaseModel):
     @field_validator("algorithms")
     @classmethod
     def unique_algorithms(cls, value):
-        codes = [item.algorithm_code.upper() for item in value]
+        def _norm(code: str) -> str:
+            cleaned = code.strip().upper().replace("-", "_")
+            return "IP_DCA" if cleaned == "DCA" else cleaned
+        codes = [_norm(item.algorithm_code) for item in value]
         if len(codes) != len(set(codes)):
             raise ValueError("Each algorithm may appear only once in a comparison")
         return value

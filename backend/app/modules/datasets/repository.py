@@ -209,4 +209,3 @@ class DatasetRepository:
         )
 
         return self.session.scalar(statement)
-

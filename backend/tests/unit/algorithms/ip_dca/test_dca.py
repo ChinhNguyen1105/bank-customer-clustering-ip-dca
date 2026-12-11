@@ -1,7 +1,7 @@
-﻿import numpy as np
+import numpy as np
 import pytest
 
-from app.algorithms.ip_dca.dca import (
+from app.algorithms.model.dca import (
     ip_dca,
     mssc_objective,
     hard_mssc_objective,

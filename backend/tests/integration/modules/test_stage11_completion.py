@@ -142,6 +142,7 @@ def test_algorithm_catalog_only_lists_executable_algorithms():
     response = client.get("/api/ip-dca/algorithms")
     assert response.status_code == 200
     codes = {item["algorithm_code"] for item in response.json()["data"]}
-    assert codes == {"IP_DCA", "KMEANS"}
+    assert codes == {"IP_DCA", "KMEANS", "FCM"}
     assert client.get("/api/ip-dca/algorithms/KMEANS/objective-function").status_code == 200
-    assert client.get("/api/ip-dca/algorithms/FCM/documentation").status_code == 404
+    assert client.get("/api/ip-dca/algorithms/FCM/documentation").status_code == 200
+    assert client.get("/api/ip-dca/algorithms/HIERARCHICAL/documentation").status_code == 404

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import argparse
 import csv
@@ -12,11 +12,26 @@ import numpy as np
 from sklearn.decomposition import PCA
 from sklearn.metrics import (
     adjusted_rand_score,
+    davies_bouldin_score,
     silhouette_score,
 )
 
-from app.algorithms.ip_dca.benchmark_data import load_csv_file
-from app.algorithms.ip_dca.dca import ip_dca
+try:
+    from .benchmark_data import (
+        load_csv_file,
+        load_csv_file_with_feature_names,
+        sample_indices_preserving_clusters,
+    )
+    from .feature_selection import apply_feature_subset, prompt_for_feature_subset
+    from .model.dca import ip_dca
+except ImportError:
+    from benchmark_data import (
+        load_csv_file,
+        load_csv_file_with_feature_names,
+        sample_indices_preserving_clusters,
+    )
+    from feature_selection import apply_feature_subset, prompt_for_feature_subset
+    from model.dca import ip_dca
 
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -35,37 +50,6 @@ def resolve_cluster_count(
     return len(set(true_labels.tolist()))
 
 
-def _sample_indices_preserving_clusters(
-    labels: np.ndarray,
-    sample_size: int,
-    random_state: int,
-) -> np.ndarray | None:
-    _, cluster_ids = np.unique(labels, return_inverse=True)
-    cluster_count = int(cluster_ids.max()) + 1
-    if cluster_count > sample_size:
-        return None
-
-    rng = np.random.default_rng(random_state)
-    sample_indices = rng.choice(len(labels), size=sample_size, replace=False)
-    sampled_cluster_ids = cluster_ids[sample_indices]
-    sampled_counts = np.bincount(sampled_cluster_ids, minlength=cluster_count)
-
-    for cluster_id in np.flatnonzero(sampled_counts == 0):
-        replaceable_positions = np.flatnonzero(
-            sampled_counts[sampled_cluster_ids] > 1
-        )
-        replace_position = int(rng.choice(replaceable_positions))
-        previous_cluster_id = sampled_cluster_ids[replace_position]
-        sampled_cluster_ids[replace_position] = cluster_id
-        sample_indices[replace_position] = rng.choice(
-            np.flatnonzero(cluster_ids == cluster_id)
-        )
-        sampled_counts[cluster_id] += 1
-        sampled_counts[previous_cluster_id] -= 1
-
-    return sample_indices
-
-
 def save_pca_plot(
     features: np.ndarray,
     predicted_labels: np.ndarray,
@@ -75,6 +59,8 @@ def save_pca_plot(
     random_state: int,
     sample_limit: int = 5000,
 ) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     sample_size = min(sample_limit, len(predicted_labels))
@@ -88,7 +74,7 @@ def save_pca_plot(
             ]
         )
 
-    sample_indices = _sample_indices_preserving_clusters(
+    sample_indices = sample_indices_preserving_clusters(
         sample_labels,
         sample_size,
         random_state,
@@ -168,6 +154,7 @@ def evaluate_dataset(
     progress_callback: Callable[[int, int], None] | None = None,
     pca_plot_path: Path | None = None,
     vns_init: bool = True,
+    feature_indices: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Run IP-DCA on one CSV dataset from the local data directory."""
     features, true_labels = load_csv_file(
@@ -176,6 +163,7 @@ def evaluate_dataset(
         has_header=has_header,
         include_target=include_target,
     )
+    features = apply_feature_subset(features, feature_indices)
     cluster_count = resolve_cluster_count(true_labels, n_clusters)
 
     start = time.perf_counter()
@@ -195,10 +183,11 @@ def evaluate_dataset(
     predicted_labels = result["labels"]
     predicted_cluster_count = len(set(predicted_labels.tolist()))
     silhouette = None
+    davies_bouldin = None
     ari = None
     sample_size = min(2000, len(predicted_labels))
     if sample_size < len(predicted_labels):
-        sample_indices = _sample_indices_preserving_clusters(
+        sample_indices = sample_indices_preserving_clusters(
             predicted_labels,
             sample_size,
             random_state,
@@ -212,6 +201,10 @@ def evaluate_dataset(
         metric_cluster_count = len(set(metric_labels.tolist()))
         if 1 < metric_cluster_count < len(metric_labels):
             silhouette = float(silhouette_score(metric_features, metric_labels))
+    if 1 < predicted_cluster_count < len(predicted_labels):
+        davies_bouldin = float(
+            davies_bouldin_score(features, predicted_labels)
+        )
     if true_labels is not None:
         ari = float(adjusted_rand_score(true_labels, predicted_labels))
     if pca_plot_path is not None:
@@ -237,6 +230,7 @@ def evaluate_dataset(
         # "normalized_penalty": result["normalized_penalty"],
         # "penalized_objective": result["penalized_objective"],
         "silhouette": silhouette,
+        "davies_bouldin": davies_bouldin,
         "ari": ari,
         "runtime_seconds": runtime_seconds,
         "iterations": result["iterations"],
@@ -257,22 +251,32 @@ def print_results(results: list[dict[str, Any]]) -> None:
         # ("penalty", "Penalty"),
         # ("normalized_penalty", "Norm. penalty"),
         ("silhouette", "Silhouette"),
+        ("davies_bouldin", "Davies-Bouldin"),
         ("ari", "ARI"),
         ("runtime_seconds", "Runtime (s)"),
     )
-    widths = {
-        key: max(len(title), *(len(str(result[key])) for result in results))
-        for key, title in columns
-    }
-    print("  ".join(title.ljust(widths[key]) for key, title in columns))
-    for result in results:
-        values = []
-        for key, _ in columns:
-            value = result[key]
-            if isinstance(value, float):
-                value = f"{value:.4f}"
-            values.append(str(value).ljust(widths[key]))
-        print("  ".join(values))
+    rows = [[result[key] for key, _ in columns] for result in results]
+    headers = [title for _, title in columns]
+    try:
+        from tabulate import tabulate
+
+        print(
+            tabulate(
+                rows,
+                headers=headers,
+                tablefmt="grid",
+                floatfmt=".4f",
+                missingval="N/A",
+                numalign="right",
+                stralign="left",
+            )
+        )
+    except ImportError:
+        try:
+            from .compare import _format_grid_fallback
+        except ImportError:
+            from compare import _format_grid_fallback
+        print(_format_grid_fallback(rows, headers))
 
 
 def save_csv(results: list[dict[str, Any]], output_path: Path) -> None:
@@ -342,7 +346,7 @@ def main() -> None:
         action="store_true",
         help=(
             "Treat every CSV column as a feature and evaluate using internal "
-            "metrics only (Silhouette)."
+            "metrics only (Silhouette and Davies-Bouldin)."
         ),
     )
     parser.add_argument(
@@ -393,9 +397,31 @@ def main() -> None:
     output_path = args.output or default_output
     results = []
     total_runs = len(selected_paths) * args.n_init
+    feature_indices_by_path: dict[Path, np.ndarray | None] = {}
+    if sys.stdin.isatty():
+        for path in selected_paths:
+            (
+                features,
+                _,
+                feature_names,
+                feature_groups,
+            ) = load_csv_file_with_feature_names(
+                path,
+                target_column=args.target_column,
+                has_header=False if args.no_header else None,
+                include_target=not args.no_target,
+            )
+            feature_indices_by_path[path] = prompt_for_feature_subset(
+                features,
+                feature_names,
+                feature_groups=feature_groups,
+            )
+
     progress_started = time.perf_counter()
     show_progress(0, total_runs, selected_paths[0].name, progress_started)
     for dataset_index, path in enumerate(selected_paths):
+        feature_indices = feature_indices_by_path.get(path)
+
         def update_progress(completed: int, _: int) -> None:
             overall_completed = dataset_index * args.n_init + completed
             show_progress(
@@ -420,6 +446,7 @@ def main() -> None:
                 progress_callback=update_progress,
                 pca_plot_path=RESULTS_DIR / f"{path.stem}_pca.png",
                 vns_init=not args.no_vns,
+                feature_indices=feature_indices,
             )
         )
 
@@ -430,4 +457,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

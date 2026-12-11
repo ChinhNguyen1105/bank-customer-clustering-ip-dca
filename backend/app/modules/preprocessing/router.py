@@ -1,4 +1,4 @@
-﻿from typing import Annotated
+from typing import Annotated
 
 from fastapi import (
     APIRouter,
@@ -38,6 +38,7 @@ ServiceDep = Annotated[
 
 
 def _config_data(item: PreprocessingConfig) -> dict:
+    scaling_params = item.normalization_parameters or {"feature_range": [0.0, 1.0]}
     return {
         "preprocessing_config_id": f"pc_{item.id}",
         "dataset_id": f"ds_{item.dataset_id}",
@@ -46,9 +47,14 @@ def _config_data(item: PreprocessingConfig) -> dict:
         "excluded_features": item.excluded_features,
         "missing_value_strategy": item.missing_value_strategy,
         "outlier_strategy": item.outlier_strategy,
-        "categorical_encoding": item.categorical_encoding,
+        "categorical_encoding": {"method": item.categorical_encoding},
+        "categorical_encoding_method": item.categorical_encoding,
         "normalization_method": item.normalization_method,
         "normalization_parameters": item.normalization_parameters,
+        "scaling": {
+            "method": item.normalization_method,
+            **scaling_params,
+        },
         "include_target": item.include_target,
         "target_column": item.target_column,
         "created_at": item.created_at,
@@ -61,6 +67,9 @@ def _run_data(run: PreprocessingRun) -> dict:
 
     return {
         "preprocessing_run_id": f"pr_{run.id}",
+        "run_id": f"pr_{run.id}",
+        "dataset_id": f"ds_{run.dataset_id}",
+        "preprocessing_config_id": f"pc_{run.config_id}",
         "status": run.status,
         "input_rows": summary.get("input_rows"),
         "output_rows": run.rows_processed,
@@ -85,6 +94,21 @@ def get_features(
     return {
         "success": True,
         "data": service.get_features(dataset_id),
+    }
+
+
+@router.get("/datasets/{dataset_id}/feature-ranking")
+def get_feature_ranking(
+    dataset_id: str,
+    service: ServiceDep,
+    variance_threshold: Annotated[float, Query(gt=0.0, le=1.0)] = 0.95,
+):
+    return {
+        "success": True,
+        "data": service.rank_features(
+            dataset_id,
+            variance_threshold=variance_threshold,
+        ),
     }
 
 
@@ -179,6 +203,19 @@ def delete_config(
 # ------------------------------------------------------------
 # Preprocessing execution
 # ------------------------------------------------------------
+@router.get("/datasets/{dataset_id}/preprocessing-runs")
+def list_preprocessing_runs(
+    dataset_id: str,
+    service: ServiceDep,
+):
+    runs = service.list_runs(dataset_id)
+
+    return {
+        "success": True,
+        "data": [_run_data(run) for run in runs],
+    }
+
+
 @router.post(
     "/datasets/{dataset_id}/preprocessing-runs",
     status_code=status.HTTP_202_ACCEPTED,

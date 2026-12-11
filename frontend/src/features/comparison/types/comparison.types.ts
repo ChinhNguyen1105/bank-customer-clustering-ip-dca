@@ -46,15 +46,19 @@ export interface ComparisonResultRow {
   algorithm_code: string;
   algorithm_name?: string;
   n_clusters?: number;
+  clusters_found?: number | null;
+  status?: TaskStatus;
   silhouette_score?: number | null;
   davies_bouldin_index?: number | null;
   calinski_harabasz_index?: number | null;
   mssc?: number | null;
   ari?: number | null;
+  ari_score?: number | null;
   nmi?: number | null;
   runtime_seconds?: number | null;
   iterations?: number | null;
   metrics?: Record<string, number | null>;
+  error_message?: string | null;
 }
 
 export interface ComparisonResults {

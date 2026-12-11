@@ -15,7 +15,8 @@ from app.core.database import SessionLocal
 from app.core.exceptions import (
     BusinessRuleError, ResourceConflictError, ResourceNotFoundError,
 )
-from app.algorithms.ip_dca.dca import ip_dca
+from app.algorithms.compare import METRIC_SAMPLE_LIMIT, score_clustering
+from app.algorithms.model.dca import ip_dca
 from app.modules.datasets.models import Dataset
 from app.modules.preprocessing.models import PreprocessingConfig, PreprocessingRun
 from app.modules.sensitivity.models import SensitivityAnalysis, SensitivityRun
@@ -209,8 +210,11 @@ class SensitivityAnalysisService:
             raise ResourceNotFoundError("Sensitivity analysis", analysis_id)
         return item
 
-    def list(self, page=1, page_size=10, status_filter=None):
+    def list(self, page=1, page_size=10, status_filter=None, dataset_id=None):
         query = self.session.query(SensitivityAnalysis)
+        if dataset_id:
+            did = self._parse_prefixed(dataset_id, "ds_")
+            query = query.filter(SensitivityAnalysis.dataset_id == did)
         if status_filter:
             query = query.filter(SensitivityAnalysis.status == status_filter.upper())
         total = query.count()
@@ -261,19 +265,26 @@ class SensitivityAnalysisService:
         return data
 
     @staticmethod
-    def _metric_values(X, labels, result, metrics):
+    def _metric_values(X, labels, result, metrics, random_state=42):
         values = {}
-        unique = np.unique(labels)
+        need_cluster_scores = "SILHOUETTE" in metrics or "DAVIES_BOULDIN" in metrics
+        dbi = sil = None
+        if need_cluster_scores:
+            _, dbi, sil, _ = score_clustering(
+                X,
+                labels,
+                None,
+                random_state=random_state,
+                sample_limit=METRIC_SAMPLE_LIMIT,
+            )
         for metric in metrics:
             value = None
             if metric == "MSSC":
                 value = float(result["mssc"])
             elif metric == "SILHOUETTE":
-                if 2 <= len(unique) < len(labels):
-                    value = float(silhouette_score(X, labels))
+                value = sil
             elif metric == "DAVIES_BOULDIN":
-                if 2 <= len(unique) < len(labels):
-                    value = float(davies_bouldin_score(X, labels))
+                value = dbi
             values[metric] = value if value is None or np.isfinite(value) else None
         # Preserve a useful common set in result responses even if not requested.
         values["iterations"] = int(result.get("iterations", 0))
@@ -335,17 +346,20 @@ class SensitivityAnalysisService:
                         config.update(run.parameter_values or {})
                         method = run.initialization_method
                         vns_init = (method == "VNS") if method else bool(config.pop("vns_init", False))
+                        seed = int(run.random_seed if run.random_seed is not None else item.random_state or 42)
                         result = ip_dca(
                             X,
                             n_clusters=config["n_clusters"],
                             t=float(config["t"]),
                             max_iter=int(config["max_iter"]),
                             tol=float(config["tol"]),
-                            random_state=int(run.random_seed if run.random_seed is not None else item.random_state or 42),
+                            random_state=seed,
                             n_init=int(config["n_init"]),
                             vns_init=vns_init,
                         )
-                        run.metric_results = SensitivityAnalysisService._metric_values(X, result["labels"], result, item.metrics)
+                        run.metric_results = SensitivityAnalysisService._metric_values(
+                            X, result["labels"], result, item.metrics, random_state=seed
+                        )
                         run.runtime_seconds = time.perf_counter() - started
                         run.status = SensitivityRun.STATUS_COMPLETED
                     except Exception as exc:

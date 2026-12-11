@@ -46,7 +46,8 @@ import { ComparisonResultRow } from "../types/comparison.types";
 const METRIC_OPTIONS = [
   { code: "SILHOUETTE", label: "Silhouette Score (↑)" },
   { code: "DAVIES_BOULDIN", label: "Davies-Bouldin Index (↓)" },
-  { code: "MSSC", label: "MSSC / Inertia (↓)" },
+  { code: "MSSC", label: "Hard MSSC / Inertia (↓)" },
+  { code: "ARI", label: "Adjusted Rand Index — ARI (↑, if labeled)" },
 ];
 
 export function ComparisonPage() {
@@ -59,19 +60,21 @@ export function ComparisonPage() {
     selectedOptimalK,
   } = useWorkspaceStore();
 
-  const [name, setName] = useState("IP-DCA vs Baselines Benchmark");
+  const [name, setName] = useState("IP-DCA vs K-Means & FCM Benchmark");
   const [nClusters, setNClusters] = useState<number>(selectedOptimalK ?? 4);
-  const [tParam, setTParam] = useState<number>(1.0);
-  const [tolParam, setTolParam] = useState<number>(0.0001);
+  const [tParam, setTParam] = useState<number>(10.0);
+  const [tolParam, setTolParam] = useState<number>(0.000001);
   const [nInitParam, setNInitParam] = useState<number>(10);
-  const [maxIterParam, setMaxIterParam] = useState<number>(300);
+  const [maxIterParam, setMaxIterParam] = useState<number>(1000);
+  const [vnsInitParam, setVnsInitParam] = useState<boolean>(true);
+  const [fuzzinessParam, setFuzzinessParam] = useState<number>(2.0);
 
   const [selectedAlgos, setSelectedAlgos] = useState<string[]>([]);
   const [selectedMetrics, setSelectedMetrics] = useState<string[]>([
     "SILHOUETTE",
     "DAVIES_BOULDIN",
-    
     "MSSC",
+    "ARI",
   ]);
   const [activeComparisonId, setActiveComparisonId] = useState<string | null>(
     null
@@ -104,7 +107,6 @@ export function ComparisonPage() {
     if (supportedAlgorithms.length > 0 && selectedAlgos.length === 0) {
       const defaults = supportedAlgorithms
         .filter((a) => a.supported !== false)
-        .slice(0, 2)
         .map((a) => a.algorithm_code);
       if (defaults.length > 0) {
         setSelectedAlgos(defaults);
@@ -180,6 +182,21 @@ export function ComparisonPage() {
             tol: tolParam,
             n_init: nInitParam,
             max_iter: maxIterParam,
+            vns_init: vnsInitParam,
+            random_state: 42,
+          },
+        };
+      }
+      if (code === "FCM") {
+        return {
+          algorithm_code: code,
+          parameters: {
+            n_clusters: nClusters,
+            fuzziness: fuzzinessParam,
+            tol: tolParam,
+            n_init: nInitParam,
+            max_iter: maxIterParam,
+            random_state: 42,
           },
         };
       }
@@ -221,13 +238,16 @@ export function ComparisonPage() {
       algorithm_code: row.algorithm_code,
       algorithm_name: row.algorithm_name ?? row.algorithm_code,
       n_clusters: row.n_clusters ?? nClusters,
+      clusters_found:
+        row.clusters_found ?? row.metrics?.CLUSTERS_FOUND ?? null,
       silhouette:
         row.silhouette_score ?? row.metrics?.SILHOUETTE ?? null,
       davies_bouldin:
         row.davies_bouldin_index ?? row.metrics?.DAVIES_BOULDIN ?? null,
-      calinski_harabasz:
-        row.calinski_harabasz_index ?? row.metrics?.CALINSKI_HARABASZ ?? null,
+      ari:
+        row.ari_score ?? row.ari ?? row.metrics?.ARI ?? null,
       mssc: row.mssc ?? row.metrics?.MSSC ?? null,
+      iterations: row.iterations ?? row.metrics?.ITERATIONS ?? null,
       runtime_seconds:
         row.runtime_seconds ?? row.metrics?.RUNTIME ?? null,
     }));
@@ -353,7 +373,7 @@ export function ComparisonPage() {
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-brand-navy">
-                  IP-DCA Step (t)
+                  IP-DCA Penalty (t)
                 </label>
                 <input
                   type="number"
@@ -371,7 +391,7 @@ export function ComparisonPage() {
                 <input
                   type="number"
                   step="any"
-                  min={1e-9}
+                  min={0}
                   value={tolParam}
                   onChange={(e) => setTolParam(Number(e.target.value))}
                   className="h-8 w-full rounded-lg border border-brand-mist bg-white px-2.5 font-mono text-xs text-brand-navy"
@@ -383,9 +403,35 @@ export function ComparisonPage() {
                 </label>
                 <input
                   type="number"
-                  min={10}
+                  min={1}
                   value={maxIterParam}
                   onChange={(e) => setMaxIterParam(Number(e.target.value))}
+                  className="h-8 w-full rounded-lg border border-brand-mist bg-white px-2.5 font-mono text-xs text-brand-navy"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 items-center gap-3 rounded-xl border border-brand-mist/50 bg-brand-canvas/40 p-2.5">
+              <label className="flex items-center gap-2 text-xs font-medium text-brand-navy">
+                <input
+                  type="checkbox"
+                  checked={vnsInitParam}
+                  onChange={(e) => setVnsInitParam(e.target.checked)}
+                  className="h-4 w-4 rounded border-brand-mist text-brand-navy"
+                />
+                <span>IP-DCA VNS Init</span>
+              </label>
+
+              <div>
+                <label className="mb-0.5 block text-[11px] font-semibold text-brand-navy">
+                  FCM Fuzziness (m &gt; 1)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={1.05}
+                  value={fuzzinessParam}
+                  onChange={(e) => setFuzzinessParam(Number(e.target.value))}
                   className="h-8 w-full rounded-lg border border-brand-mist bg-white px-2.5 font-mono text-xs text-brand-navy"
                 />
               </div>
@@ -582,7 +628,7 @@ export function ComparisonPage() {
                             Algorithm
                           </th>
                           <th className="px-4 py-2.5 font-semibold">
-                            MSSC (↓)
+                            Hard MSSC (↓)
                           </th>
                           <th className="px-4 py-2.5 font-semibold">
                             Silhouette (↑)
@@ -591,7 +637,10 @@ export function ComparisonPage() {
                             Davies-Bouldin (↓)
                           </th>
                           <th className="px-4 py-2.5 font-semibold">
-                            Calinski-Harabasz (↑)
+                            ARI (↑)
+                          </th>
+                          <th className="px-4 py-2.5 font-semibold">
+                            Iterations
                           </th>
                           <th className="px-4 py-2.5 font-semibold">
                             Runtime (s)
@@ -629,7 +678,12 @@ export function ComparisonPage() {
                                 {formatNumber(r.davies_bouldin, 4)}
                               </td>
                               <td className="px-4 py-2.5 font-mono text-brand-navy">
-                                {formatNumber(r.calinski_harabasz, 2)}
+                                {r.ari !== null && r.ari !== undefined
+                                  ? formatNumber(r.ari, 4)
+                                  : "N/A"}
+                              </td>
+                              <td className="px-4 py-2.5 font-mono text-brand-navy">
+                                {r.iterations ?? "—"}
                               </td>
                               <td className="px-4 py-2.5 font-mono text-brand-indigo">
                                 {formatNumber(r.runtime_seconds, 3)}

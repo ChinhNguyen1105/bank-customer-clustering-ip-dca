@@ -381,7 +381,7 @@ def ip_dca(
     rng = np.random.default_rng(random_state)
     best_result = None
     for init_index in range(n_init):
-        initialization_started = time.perf_counter()
+        init_started = time.perf_counter()
         centers = (
             initial_centers
             if init_index == 0 and initial_centers is not None
@@ -399,7 +399,11 @@ def ip_dca(
             random_state=random_state + init_index,
         )
         if initialization_callback is not None:
-            initialization_callback(init_index + 1, result, time.perf_counter() - initialization_started)
+            initialization_callback(
+                init_index + 1,
+                result,
+                time.perf_counter() - init_started,
+            )
         if (
             best_result is None
             or result["penalized_objective"]

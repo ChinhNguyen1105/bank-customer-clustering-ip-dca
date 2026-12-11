@@ -8,6 +8,7 @@ from pathlib import Path
 import pandas as pd
 from sqlalchemy.orm import Session
 
+from app.algorithms.benchmark_data import _is_identifier_column
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.exceptions import (
@@ -111,19 +112,118 @@ class PreprocessingService:
         for item in metadata:
             column = dataset_columns.get(item["name"])
 
-            item["is_identifier"] = (
-                bool(column.is_identifier)
-                if column
-                else False
-            )
-
             item["is_target"] = (
                 bool(column.is_target)
                 if column
                 else item["name"] == dataset.target_column
             )
 
+            item["is_identifier"] = (
+                bool(column.is_identifier)
+                if column and column.is_identifier is not None
+                else (not item["is_target"] and _is_identifier_column(item["name"]))
+            )
+            if not item["is_target"] and _is_identifier_column(item["name"]):
+                item["is_identifier"] = True
+
+        candidate_columns = [
+            item["name"]
+            for item in metadata
+            if not item["is_identifier"] and not item["is_target"]
+        ]
+        pca_ranking = {
+            str(entry["feature_name"]): entry
+            for entry in self.processor.rank_features_pca(
+                frame,
+                candidate_columns,
+                variance_threshold=0.95,
+            )
+        }
+        for item in metadata:
+            ranked = pca_ranking.get(item["name"])
+            item["pca_rank"] = int(ranked["rank"]) if ranked else None
+            item["pca_importance"] = (
+                round(float(ranked["importance"]), 6) if ranked else None
+            )
+            item["pca_cumulative_importance"] = (
+                round(float(ranked["cumulative_importance"]), 6) if ranked else None
+            )
+            item["pca_recommended"] = (
+                bool(ranked["recommended"]) if ranked else False
+            )
+
         return metadata
+
+    def rank_features(
+        self,
+        dataset_id: str | int,
+        *,
+        variance_threshold: float = 0.95,
+    ) -> dict:
+        if not 0 < variance_threshold <= 1.0:
+            raise BusinessRuleError(
+                "variance_threshold must be in (0, 1].",
+                error_code="INVALID_VARIANCE_THRESHOLD",
+            )
+        dataset = self._dataset(dataset_id)
+        frame = self.processor.load_frame(
+            dataset.file_path,
+            encoding=dataset.encoding,
+            delimiter=dataset.delimiter,
+            has_header=dataset.has_header,
+        )
+        dataset_columns = {
+            column.column_name: column
+            for column in self.datasets.get_columns(dataset.id)
+        }
+        candidate_columns = []
+        excluded_columns = []
+        for col_name in frame.columns:
+            col_meta = dataset_columns.get(col_name)
+            is_target = (
+                bool(col_meta.is_target)
+                if col_meta
+                else col_name == dataset.target_column
+            )
+            is_id = (
+                (bool(col_meta.is_identifier) if col_meta else False)
+                or (not is_target and _is_identifier_column(col_name))
+            )
+            if is_target or is_id:
+                excluded_columns.append(str(col_name))
+            else:
+                candidate_columns.append(str(col_name))
+
+        ranking = self.processor.rank_features_pca(
+            frame,
+            candidate_columns,
+            variance_threshold=variance_threshold,
+        )
+        recommended_features = [
+            str(entry["feature_name"])
+            for entry in ranking
+            if entry["recommended"]
+        ]
+        return {
+            "dataset_id": self.dataset_public_id(dataset.id),
+            "variance_threshold": variance_threshold,
+            "total_candidate_features": len(candidate_columns),
+            "recommended_count": len(recommended_features),
+            "recommended_features": recommended_features,
+            "excluded_columns": excluded_columns,
+            "ranking": [
+                {
+                    "rank": int(entry["rank"]),
+                    "feature_name": str(entry["feature_name"]),
+                    "importance": round(float(entry["importance"]), 6),
+                    "cumulative_importance": round(
+                        float(entry["cumulative_importance"]), 6
+                    ),
+                    "recommended": bool(entry["recommended"]),
+                }
+                for entry in ranking
+            ],
+        }
 
     # --------------------------------------------------------
     # Configuration validation
@@ -362,6 +462,13 @@ class PreprocessingService:
             )
 
         return run
+
+    def list_runs(
+        self,
+        dataset_id: str | int,
+    ) -> list[PreprocessingRun]:
+        dataset = self._dataset(dataset_id)
+        return self.repository.list_runs(dataset.id)
 
     # --------------------------------------------------------
     # Background execution

@@ -1,4 +1,4 @@
-﻿import pytest
+import pytest
 
 from sqlalchemy import BigInteger, create_engine
 from sqlalchemy.ext.compiler import compiles
@@ -128,7 +128,7 @@ def test_upload_rejects_non_csv_file(service_environment):
             filename="sample.xlsx",
         )
 
-    assert list(storage.root.iterdir()) == []
+    assert list(storage.datasets_dir.iterdir()) == []
 
 
 def test_upload_rejects_invalid_delimiter(service_environment):
@@ -140,7 +140,7 @@ def test_upload_rejects_invalid_delimiter(service_environment):
             delimiter=":",
         )
 
-    assert list(storage.root.iterdir()) == []
+    assert list(storage.datasets_dir.iterdir()) == []
 
 
 def test_upload_rejects_invalid_encoding(service_environment):
@@ -152,7 +152,7 @@ def test_upload_rejects_invalid_encoding(service_environment):
             encoding="invalid-encoding-name",
         )
 
-    assert list(storage.root.iterdir()) == []
+    assert list(storage.datasets_dir.iterdir()) == []
 
 
 def test_upload_rejects_oversized_file(
@@ -175,7 +175,7 @@ def test_upload_rejects_oversized_file(
     with pytest.raises(BusinessRuleError):
         upload_sample(service)
 
-    assert list(storage.root.iterdir()) == []
+    assert list(storage.datasets_dir.iterdir()) == []
 
 
 def test_upload_rolls_back_and_removes_file_when_database_fails(
@@ -196,7 +196,7 @@ def test_upload_rolls_back_and_removes_file_when_database_fails(
     with pytest.raises(RuntimeError, match="Simulated database failure"):
         upload_sample(service)
 
-    assert list(storage.root.iterdir()) == []
+    assert list(storage.datasets_dir.iterdir()) == []
     assert session.query(Dataset).count() == 0
 
 

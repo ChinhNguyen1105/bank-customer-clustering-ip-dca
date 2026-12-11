@@ -1,4 +1,4 @@
-﻿from typing import Any, Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -22,8 +22,16 @@ class OutlierStrategy(BaseModel):
 
     @model_validator(mode="after")
     def validate_parameters(self):
+        if "action" in self.parameters and self.parameters["action"] in {"clip", "remove"}:
+            self.action = self.parameters["action"]
         if self.method == "IQR":
-            factor = self.parameters.get("factor", 1.5)
+            factor = self.parameters.get(
+                "factor",
+                self.parameters.get(
+                    "threshold",
+                    self.parameters.get("multiplier", 1.5),
+                ),
+            )
 
             if (
                 isinstance(factor, bool)
@@ -33,6 +41,7 @@ class OutlierStrategy(BaseModel):
                 raise ValueError(
                     "outlier_strategy.parameters.factor must be greater than 0"
                 )
+            self.parameters = {**self.parameters, "factor": float(factor)}
 
         return self
 

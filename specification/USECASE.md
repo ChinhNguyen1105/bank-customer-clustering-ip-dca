@@ -63,7 +63,7 @@
 
 | ID | Use Case | Description |
 | :--- | :--- | :--- |
-| `UC37` | **Select Customer Features** | Select customer attributes for clustering, such as transaction frequency, average balance, transaction value, number or category of products used, and tenure with the bank. |
+| `UC37` | **Select Customer Features** | Select customer attributes for clustering—such as transaction frequency, average balance, transaction value, number or category of products used, and tenure with the bank—optionally assisted by variance-weighted PCA feature contribution ranking (e.g., retaining top features covering 95% cumulative importance). |
 | `UC38` | **Handle Missing Values** | Detect and handle missing values using an appropriate method, such as dropping records or imputing statistical values. |
 | `UC39` | **Handle Outliers** | Detect and handle outliers in numerical features using a chosen method. |
 | `UC40` | **Encode Categorical Features** | Encode categorical features into numerical representations suitable for the algorithm and data semantics. |
@@ -80,16 +80,16 @@
 
 ### Group 3. Algorithm Documentation and Principles
 
-> **Objective:** Provide theoretical background and specifications for the specific DCA/IP-DCA variant selected for implementation.
+> **Objective:** Provide theoretical background and specifications for the deployed IP-DCA variant alongside supported baseline algorithms (`K-Means` and `Fuzzy C-Means`).
 
 | ID | Use Case | Description |
 | :--- | :--- | :--- |
-| `UC33` | **View Algorithm Documentation** | View documentation describing DCA/IP-DCA principles aligned with the exact version or academic reference chosen by the team. |
-| `UC34` | **View Objective Function** | View the objective function of the implemented algorithm variant, including its mathematical components and meanings. |
-| `UC35` | **View Algorithm Update Process** | View the solution update procedure, primary iterative steps, and stopping criteria according to the selected reference. |
+| `UC33` | **View Algorithm Documentation** | View documentation describing DCA/IP-DCA and baseline clustering principles (`IP-DCA`, `K-Means`, `Fuzzy C-Means`) aligned with the exact implementations in `app/algorithms/model/`. |
+| `UC34` | **View Objective Function** | View the objective function of the selected algorithm (`IP-DCA`, `K-Means`, or `Fuzzy C-Means`), including its mathematical components and meanings. |
+| `UC35` | **View Algorithm Update Process** | View the solution update procedure, primary iterative steps, and stopping criteria according to the deployed source code and academic reference. |
 | `UC36` | **View Algorithm Parameters** | View the list of algorithm parameters, their meanings, default values, and valid value ranges for the implemented version. |
 
-> **Business Note:** Displayed content must strictly match the actual IP-DCA reference and source code. Do not mix equations, update steps, or parameters from other DCA variants into the documentation of the deployed version.
+> **Business Note:** Displayed content must strictly match the actual source code in `app/algorithms/model/` (`dca.py`, `kmeans.py`, `fcm.py`). Do not mix equations, update steps, or parameters from other variants into the documentation of the deployed version.
 
 ---
 
@@ -127,10 +127,10 @@
 
 | ID | Use Case | Description |
 | :--- | :--- | :--- |
-| `UC44` | **Select Clustering Algorithms** | Select algorithms to benchmark, minimally including IP-DCA, K-Means, and another algorithm such as FCM or Hierarchical Clustering. |
-| `UC45` | **Configure Comparison Algorithms** | Configure required hyperparameters for each selected algorithm, ensuring each method's setup is explicitly recorded. |
-| `UC46` | **Execute Algorithm Comparison** | Execute the selected algorithms on the exact same dataset and preprocessed feature set to generate comparative outputs. |
-| `UC47` | **View Algorithm Comparison Results** | View comparative tables or charts evaluating algorithms across quality metrics, runtimes, and relevant experimental metadata. |
+| `UC44` | **Select Clustering Algorithms** | Select algorithms to benchmark from the supported core suite (`IP-DCA`, `K-Means`, and `Fuzzy C-Means`), with extensibility for future baselines. |
+| `UC45` | **Configure Comparison Algorithms** | Configure required hyperparameters for each selected algorithm (e.g., `t` and `vns_init` for IP-DCA, `fuzziness` for Fuzzy C-Means, `n_init`, `max_iter`, `tol`, and `random_state`), ensuring each method's setup is explicitly recorded. |
+| `UC46` | **Execute Algorithm Comparison** | Execute the selected algorithms on the exact same dataset and preprocessed feature set via unified multi-initialization runners to generate comparative outputs. |
+| `UC47` | **View Algorithm Comparison Results** | View comparative tables or charts evaluating algorithms across quality metrics (`Hard MSSC`, `Silhouette Score`, `Davies-Bouldin Index`, and `ARI` when ground-truth labels exist), iterations, runtimes, and experimental metadata. |
 
 > **Fair Comparison Principles:**
 > - Use the exact same dataset and preprocessed feature set.

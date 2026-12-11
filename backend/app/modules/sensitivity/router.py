@@ -35,8 +35,9 @@ def list_sensitivity_analyses(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
     analysis_status: str | None = Query(None, alias="status"),
+    dataset_id: str | None = Query(None),
 ):
-    rows, total = service.list(page, page_size, analysis_status)
+    rows, total = service.list(page, page_size, analysis_status, dataset_id)
     return {
         "success": True,
         "data": [service.serialize(row) for row in rows],

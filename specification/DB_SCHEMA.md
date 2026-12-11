@@ -37,8 +37,8 @@ The database design serves as the foundation for implementing Repositories, Serv
 The Database Schema is built based on:
 1. The set of 61 system Use Cases.
 2. The Service Contract consisting of 12 business service groups.
-3. The Core IP-DCA Algorithm.
-4. The Preprocessing, Elbow Search, and Evaluation modules.
+3. The Core Algorithm Suite (`app/algorithms/model/dca.py`, `kmeans.py`, `fcm.py`).
+4. The Preprocessing, Feature Selection, Elbow Search, Evaluation, and Comparison modules (`benchmark_data.py`, `feature_selection.py`, `elbow_dca.py`, `evaluate_dca.py`, `compare.py`).
 5. The requirement to store datasets and results on the `D:` drive.
 
 The core modules are used as the basis for determining input/output data structures and the information that needs to be stored. Functionalities without existing implementations in the inspected core scope are designed according to business requirements.
@@ -288,6 +288,7 @@ The database uses:
   - `is_identifier = TRUE` indicates an identifier column.
   - `is_target = TRUE` indicates the ground-truth target column.
   - `is_selected` specifies whether the feature is selected for clustering.
+- **Core Integration:** Identifier and numeric/missing-value detection reuses `_is_identifier_column()`, `_is_missing()`, and `_as_float()` from `app/algorithms/benchmark_data.py`.
 - **Use Cases:** UC02, UC03, UC37, UC38, UC40, UC41, UC61.
 
 #### 4.1.3. Table `dataset_validation_reports`
@@ -384,6 +385,7 @@ The database uses:
   - Target must not be used as a feature when performing unsupervised clustering.
   - Once a configuration has been used by a preprocessing run, it should remain immutable to ensure reproducibility.
   - If modifications are needed, a new version should be created rather than overwriting an already used configuration.
+- **Core Integration:** Feature inspection and recommended subset ranking integrate `rank_features_by_pca()`, `rank_feature_groups_by_pca()`, and `apply_feature_subset()` from `app/algorithms/feature_selection.py`.
 - **Use Cases:** UC37, UC38, UC39, UC40, UC41, UC43.
 
 #### 4.2.2. Table `preprocessing_runs`
@@ -477,9 +479,9 @@ The database uses:
 - **Example:**
 ```json
 {
-  "t": 0.5,
-  "max_iter": 300,
-  "tol": 0.0001,
+  "t": 10.0,
+  "max_iter": 1000,
+  "tol": 0.000001,
   "n_init": 10,
   "vns_init": true,
   "random_state": 42
@@ -493,7 +495,7 @@ The database uses:
   - `n_init >= 1`.
   - `tol > 0`.
   - Configuration cannot be modified once the experiment has started running.
-- **Core Integration:** Parameters correspond to the `ip_dca()` function:
+- **Core Integration:** Parameters correspond to `ip_dca()` in `app/algorithms/model/dca.py`:
   - `n_clusters`
   - `t`
   - `max_iter`
@@ -531,7 +533,7 @@ The database uses:
   - Labels and memberships are stored as files.
   - Cluster centers can be stored as JSON because the number of clusters and feature dimensions are typically much smaller than the membership matrix.
   - Complete results are only persisted when execution succeeds.
-- **Core Integration:** Data is extracted from the return values of `ip_dca()`:
+- **Core Integration:** Data is extracted from the return values of `ip_dca()` in `app/algorithms/model/dca.py` (note that `memberships` has shape `(n_clusters, n_samples)`):
   - `labels`
   - `centers`
   - `memberships`
@@ -577,6 +579,7 @@ The database uses:
   - ARI is only computed when true labels are available.
   - Silhouette is only computed when the number of clusters and samples meet required conditions.
   - The number of samples used must be recorded if the metric is calculated on a subset.
+- **Core Integration:** Evaluation reuses `mssc_objective()` and `hard_mssc_objective()` from `app/algorithms/model/dca.py`, cluster-preserving subsampling (`sample_indices_preserving_clusters()`, default `2000` samples for Silhouette) from `app/algorithms/benchmark_data.py`, and full-dataset Davies-Bouldin (`davies_bouldin_score`) plus Adjusted Rand Index (`adjusted_rand_score`) as implemented in `app/algorithms/evaluate_dca.py` and `app/algorithms/compare.py`.
 - **Use Cases:** UC17, UC18, UC19, UC20, UC21, UC48.
 
 ---
@@ -637,9 +640,10 @@ The database uses:
   - Each K appears only once within the same Elbow Search.
   - Results must be persisted for chart generation and comparison.
   - Elbow K must not be treated as guaranteed optimal in all cases.
-- **Core Integration:**
+- **Core Integration (`app/algorithms/elbow_dca.py`):**
   - `run_elbow_search()`
   - `estimate_elbow_k()`
+  - `save_elbow_plot()`
 - **Use Cases:** UC14, UC15, UC16.
 
 #### 4.4.3. Table `algorithm_comparisons`
@@ -694,6 +698,11 @@ The database uses:
   - Each run corresponds to one algorithm.
   - If an algorithm fails, error details must be logged.
   - Results must retain configurations to support reproducibility.
+- **Core Integration (`app/algorithms/compare.py` & `app/algorithms/model/`):**
+  - `ip_dca()` (`app/algorithms/model/dca.py`)
+  - `run_kmeans_multi_init()` / `kmeans()` (`app/algorithms/model/kmeans.py`)
+  - `run_fcm_multi_init()` / `fuzzy_c_means()` (`app/algorithms/model/fcm.py`)
+  - `score_clustering()` (`app/algorithms/compare.py`) computing `Hard MSSC`, `Silhouette`, `Davies-Bouldin`, and `ARI` (when ground-truth labels exist).
 - **Use Cases:** UC46, UC47.
 
 #### 4.4.5. Table `sensitivity_analyses`

@@ -105,8 +105,8 @@ export function useExperimentLogs(
 export function useExportExperiment(experimentId: string) {
   return useMutation({
     mutationFn: (payload: {
-      export_type: "LABELS_CSV" | "CENTROIDS_CSV" | "SUMMARY_JSON";
-      format: "csv" | "json";
+      format: "CSV" | "JSON" | "csv" | "json";
+      include?: string[];
     }) => experimentApi.exportArtifact(experimentId, payload),
   });
 }

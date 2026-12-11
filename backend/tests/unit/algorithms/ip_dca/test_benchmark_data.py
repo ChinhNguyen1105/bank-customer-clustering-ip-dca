@@ -1,7 +1,11 @@
-﻿import numpy as np
+import numpy as np
 import pytest
 
-from app.algorithms.ip_dca.benchmark_data import load_csv_file
+from app.algorithms.benchmark_data import (
+    load_csv_file,
+    load_csv_file_with_feature_names,
+    sample_indices_preserving_clusters,
+)
 
 
 def test_load_csv_with_header_and_target_column(tmp_path):

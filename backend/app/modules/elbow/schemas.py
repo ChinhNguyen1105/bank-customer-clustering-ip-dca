@@ -9,6 +9,8 @@ class ElbowConfiguration(BaseModel):
     k_min: int = Field(ge=2)
     k_max: int = Field(ge=4)
     step: int = Field(default=1, ge=1)
+    t: float = Field(default=10.0, gt=0)
+    tol: float = Field(default=1e-6, ge=0)
     n_init: int = Field(default=3, ge=1, le=100)
     max_iter: int = Field(default=1000, ge=1, le=100000)
     random_state: int = 42

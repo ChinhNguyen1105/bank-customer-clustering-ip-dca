@@ -1,7 +1,7 @@
-﻿import numpy as np
+import numpy as np
 
-from app.algorithms.ip_dca.benchmark_data import load_csv_file
-from app.algorithms.ip_dca.dca import ip_dca
+from app.algorithms.benchmark_data import load_csv_file
+from app.algorithms.model.dca import ip_dca
 
 
 def test_ip_dca_pipeline_with_target_column(tmp_path):
